@@ -81,7 +81,7 @@ export function ActivityHeatmap({
     if (selectedRange === "rolling") {
       end = new Date(today);
       start = new Date(today);
-      start.setDate(start.getDate() - (compact ? 182 : 364));
+      start.setDate(start.getDate() - (compact ? 140 : 364));
     } else {
       start = new Date(selectedRange, 0, 1);
       end = new Date(selectedRange, 11, 31);
@@ -130,6 +130,16 @@ export function ActivityHeatmap({
     };
   }, [heatmap, selectedRange, compact]);
 
+  const handleRangeChange = (range: "rolling" | number) => {
+    setSelectedRange(range);
+    const matchingDates = Object.keys(heatmap)
+      .filter((d) =>
+        range === "rolling" ? true : d.startsWith(String(range))
+      )
+      .sort((a, b) => (a < b ? 1 : -1));
+    setSelectedDate(matchingDates[0] || null);
+  };
+
   const activeDayDetail = selectedDate ? heatmap[selectedDate] : null;
 
   return (
@@ -151,7 +161,7 @@ export function ActivityHeatmap({
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
-              onClick={() => setSelectedRange("rolling")}
+              onClick={() => handleRangeChange("rolling")}
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 selectedRange === "rolling"
                   ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
@@ -164,7 +174,7 @@ export function ActivityHeatmap({
               <button
                 key={y}
                 type="button"
-                onClick={() => setSelectedRange(y)}
+                onClick={() => handleRangeChange(y)}
                 className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors ${
                   selectedRange === y
                     ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
@@ -180,13 +190,13 @@ export function ActivityHeatmap({
 
       {/* Scrollable grid */}
       <div className="overflow-x-auto pb-1">
-        <div className="inline-block min-w-full">
+        <div className="inline-block">
           {/* Month labels */}
           <div className="relative mb-1.5 ml-7 h-4 text-[10px] font-mono text-zinc-400">
             {monthMarkers.map((m, i) => (
               <span
                 key={`${m.label}-${i}`}
-                style={{ left: `${m.weekIndex * 14}px` }}
+                style={{ left: `${m.weekIndex * 12.5}px` }}
                 className="absolute top-0"
               >
                 {m.label}
@@ -196,7 +206,7 @@ export function ActivityHeatmap({
 
           <div className="flex items-start gap-2">
             {/* Weekday labels */}
-            <div className="flex flex-col justify-between py-0.5 text-[10px] font-mono text-zinc-400 h-[94px]">
+            <div className="flex h-[86px] flex-col justify-between py-0.5 font-mono text-[10px] text-zinc-400">
               <span className="opacity-0">S</span>
               <span>Mon</span>
               <span className="opacity-0">T</span>
@@ -207,13 +217,13 @@ export function ActivityHeatmap({
             </div>
 
             {/* Cells */}
-            <div className="flex gap-[3px]">
+            <div className="flex gap-[2.5px]">
               {weeks.map((week, wIdx) => (
-                <div key={wIdx} className="flex flex-col gap-[3px]">
+                <div key={wIdx} className="flex flex-col gap-[2.5px]">
                   {week.map((day) => {
                     if (!day.inRange) {
                       return (
-                        <div key={day.date} className="h-[11px] w-[11px]" />
+                        <div key={day.date} className="h-[10px] w-[10px]" />
                       );
                     }
                     const isSelected = selectedDate === day.date;
@@ -223,7 +233,7 @@ export function ActivityHeatmap({
                         type="button"
                         onClick={() => setSelectedDate(day.date)}
                         title={`${day.date}: ${day.count} 次记录`}
-                        className={`h-[11px] w-[11px] rounded-[2.5px] transition-transform hover:scale-125 ${getLevelClass(
+                        className={`h-[10px] w-[10px] rounded-[2px] transition-transform hover:scale-125 ${getLevelClass(
                           day.count,
                           isSelected && !compact
                         )}`}
@@ -234,18 +244,18 @@ export function ActivityHeatmap({
               ))}
             </div>
           </div>
-
-          {/* Legend */}
-          <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-zinc-400">
-            <span>Less</span>
-            <span className="h-[10px] w-[10px] rounded-[2px] bg-zinc-100 dark:bg-zinc-900" />
-            <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-200 dark:bg-emerald-900/80" />
-            <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-400 dark:bg-emerald-700" />
-            <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-500 dark:bg-emerald-500" />
-            <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-600 dark:bg-emerald-400" />
-            <span>More</span>
-          </div>
         </div>
+      </div>
+
+      {/* Legend outside scroll container so it never clips */}
+      <div className="flex items-center justify-end gap-1.5 text-[11px] text-zinc-400">
+        <span>Less</span>
+        <span className="h-[10px] w-[10px] rounded-[2px] bg-zinc-100 dark:bg-zinc-900" />
+        <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-200 dark:bg-emerald-900/80" />
+        <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-400 dark:bg-emerald-700" />
+        <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-500 dark:bg-emerald-500" />
+        <span className="h-[10px] w-[10px] rounded-[2px] bg-emerald-600 dark:bg-emerald-400" />
+        <span>More</span>
       </div>
 
       {/* Selected Day Detail (full mode) */}
