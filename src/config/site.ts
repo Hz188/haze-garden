@@ -1,12 +1,12 @@
 export const siteConfig = {
   title: "Navigating Through the Haze",
   shortTitle: "Haze",
-  tagline: "在迷蒙中探索方向 · 博客与数字花园",
+  tagline: "在不确定的迷雾中探索方向 · 博客与数字花园",
   description:
     "由 Heptabase 公开白板自动同步驱动的个人博客与数字花园，记录思考、笔记与持续演进的知识脉络。",
   author: {
     name: "Haze",
-    bio: "在迷蒙中寻找方向——求知、努力、自驱。",
+    bio: "在不确定的迷雾中探索方向——求知、努力、自驱。",
     github: "https://github.com/Hz188",
     twitter: "https://twitter.com/Hzz188",
     email: "haze188@qq.com",
