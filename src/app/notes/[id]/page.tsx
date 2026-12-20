@@ -9,7 +9,6 @@ import {
   Clock,
   Layers,
   Link2,
-  List,
   User,
 } from "lucide-react";
 import { siteConfig } from "@/config/site";
@@ -20,6 +19,8 @@ import {
   HeptabaseRenderer,
 } from "@/components/HeptabaseRenderer";
 import { ShareButton } from "@/components/ShareButton";
+import { NoteWorkspace, SidebarNoteItem } from "@/components/NoteWorkspace";
+import { GraphNeighbor } from "@/components/LocalGraph";
 
 export const revalidate = 600;
 
@@ -61,6 +62,7 @@ export default async function NoteDetailPage({
   }
 
   const cardsPreviewMap: Record<string, CardPreviewMeta> = {};
+  const allNotes: SidebarNoteItem[] = [];
   for (const c of garden.cards) {
     cardsPreviewMap[c.id] = {
       id: c.id,
@@ -68,14 +70,53 @@ export default async function NoteDetailPage({
       excerpt: c.excerpt,
       lastEditedTime: c.lastEditedTime,
     };
+    allNotes.push({
+      id: c.id,
+      title: c.title,
+      cluster: c.cluster,
+      tags: c.tags,
+      lastEditedTime: c.lastEditedTime,
+      backlinkCount: c.backlinks.length,
+    });
   }
 
-  const hasToc = card.headings.length >= 2;
+  // Build Local Graph neighbors from public outbound links & backlinks
+  const neighborMap = new Map<string, GraphNeighbor>();
+  for (const outId of card.outboundLinks) {
+    const target = garden.cardsById[outId];
+    if (target && outId !== card.id) {
+      neighborMap.set(outId, {
+        id: outId,
+        title: target.title,
+        relation: "outbound",
+      });
+    }
+  }
+  for (const bl of card.backlinks) {
+    const existing = neighborMap.get(bl.id);
+    if (existing) {
+      existing.relation = "both";
+    } else if (bl.id !== card.id) {
+      neighborMap.set(bl.id, {
+        id: bl.id,
+        title: bl.title,
+        relation: "backlink",
+      });
+    }
+  }
+  const neighbors = Array.from(neighborMap.values());
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    <NoteWorkspace
+      currentId={card.id}
+      currentTitle={card.title}
+      allNotes={allNotes}
+      allTags={garden.tags}
+      headings={card.headings}
+      neighbors={neighbors}
+    >
       {/* Top action bar */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/notes"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
@@ -96,127 +137,110 @@ export default async function NoteDetailPage({
         </div>
       </div>
 
-      <div className="grid gap-12 lg:grid-cols-12">
-        {/* Main Article Column */}
-        <article className={hasToc ? "lg:col-span-8" : "lg:col-span-9"}>
-          <header className="mb-8 border-b border-zinc-200/80 pb-6 dark:border-zinc-800/80">
-            {card.section && (
-              <span className="mb-3 inline-block rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-                {card.section.title}
-              </span>
-            )}
-            <h1 className="text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
-              {card.title}
-            </h1>
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-zinc-400">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" />
-                创建于 {formatDate(card.createdTime)}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
-                更新于 {formatDate(card.lastEditedTime)}
-              </span>
-              <span>
-                {card.wordCount} 字 · 约 {card.readingMinutes} 分钟阅读
-              </span>
-            </div>
-          </header>
-
-          <HeptabaseRenderer
-            doc={card.doc}
-            headings={card.headings}
-            cardsPreviewMap={cardsPreviewMap}
-            mentionMap={garden.mentionMap}
-          />
-
-          {/* Author Card at bottom of article */}
-          <section className="mt-12 rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-5 dark:border-zinc-800/80 dark:bg-zinc-900/30">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
-                  <User className="h-4 w-4" />
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                    {siteConfig.author.name}
-                  </div>
-                  <p className="mt-0.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                    {siteConfig.author.bio}
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/about"
-                className="inline-flex shrink-0 items-center gap-1 self-start rounded-xl border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:border-zinc-400 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-zinc-600 sm:self-center"
+      {/* Main Article */}
+      <article>
+        <header className="mb-8 border-b border-zinc-200/80 pb-6 dark:border-zinc-800/80">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="inline-block rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+              {card.cluster}
+            </span>
+            {card.tags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-block rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400"
               >
-                <span>关于作者</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </section>
+                #{tag}
+              </span>
+            ))}
+          </div>
 
-          {/* Backlinks Section */}
-          <section className="mt-14 border-t border-zinc-200/80 pt-8 dark:border-zinc-800/80">
-            <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              <Link2 className="h-3.5 w-3.5" />
-              <span>反向链接 · Links to this page ({card.backlinks.length})</span>
-            </h2>
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+            {card.title}
+          </h1>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-zinc-400">
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" />
+              创建于 {formatDate(card.createdTime)}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              更新于 {formatDate(card.lastEditedTime)}
+            </span>
+            <span>
+              {card.wordCount} 字 · 约 {card.readingMinutes} 分钟阅读
+            </span>
+          </div>
+        </header>
 
-            {card.backlinks.length === 0 ? (
-              <p className="text-sm text-zinc-400">
-                暂无其他公开卡片链接到当前页面。
-              </p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {card.backlinks.map((bl) => (
-                  <Link
-                    key={bl.id}
-                    href={`/notes/${bl.id}`}
-                    className="group rounded-xl border border-zinc-200/80 bg-zinc-50/40 p-4 transition-colors hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-800/80 dark:bg-zinc-900/30 dark:hover:border-zinc-600"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                        {bl.title}
-                      </h3>
-                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                    </div>
-                    {bl.excerpt && (
-                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                        {bl.excerpt}
-                      </p>
-                    )}
-                  </Link>
-                ))}
+        <HeptabaseRenderer
+          doc={card.doc}
+          headings={card.headings}
+          cardsPreviewMap={cardsPreviewMap}
+          mentionMap={garden.mentionMap}
+        />
+
+        {/* Author Card at bottom of article */}
+        <section className="mt-12 rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-5 dark:border-zinc-800/80 dark:bg-zinc-900/30">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
+                <User className="h-4 w-4" />
               </div>
-            )}
-          </section>
-        </article>
-
-        {/* Sticky Table of Contents on Desktop */}
-        {hasToc && (
-          <aside className="hidden lg:col-span-4 lg:block">
-            <div className="sticky top-24 rounded-2xl border border-zinc-200/80 bg-zinc-50/40 p-5 dark:border-zinc-800/80 dark:bg-zinc-900/30">
-              <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                <List className="h-3.5 w-3.5" />
-                <span>目录大纲</span>
+              <div>
+                <div className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                  {siteConfig.author.name}
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  {siteConfig.author.bio}
+                </p>
               </div>
-              <nav className="space-y-1.5 text-xs">
-                {card.headings.map((h) => (
-                  <a
-                    key={h.id}
-                    href={`#${h.id}`}
-                    style={{ paddingLeft: `${(h.level - 2) * 12}px` }}
-                    className="block truncate py-0.5 text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
-                  >
-                    {h.text}
-                  </a>
-                ))}
-              </nav>
             </div>
-          </aside>
-        )}
-      </div>
-    </main>
+            <Link
+              href="/about"
+              className="inline-flex shrink-0 items-center gap-1 self-start rounded-xl border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:border-zinc-400 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-zinc-600 sm:self-center"
+            >
+              <span>关于作者</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
+
+        {/* Backlinks Section */}
+        <section className="mt-12 border-t border-zinc-200/80 pt-8 dark:border-zinc-800/80">
+          <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            <Link2 className="h-3.5 w-3.5" />
+            <span>反向链接 · Links to this page ({card.backlinks.length})</span>
+          </h2>
+
+          {card.backlinks.length === 0 ? (
+            <p className="text-sm text-zinc-400">
+              暂无其他公开卡片链接到当前页面。
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {card.backlinks.map((bl) => (
+                <Link
+                  key={bl.id}
+                  href={`/notes/${bl.id}`}
+                  className="group rounded-xl border border-zinc-200/80 bg-zinc-50/40 p-4 transition-colors hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-800/80 dark:bg-zinc-900/30 dark:hover:border-zinc-600"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      {bl.title}
+                    </h3>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </div>
+                  {bl.excerpt && (
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                      {bl.excerpt}
+                    </p>
+                  )}
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      </article>
+    </NoteWorkspace>
   );
 }

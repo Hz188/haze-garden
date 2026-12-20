@@ -119,6 +119,8 @@ export interface GardenCard {
   readingMinutes: number;
   headings: CardHeading[];
   section: { id: string; title: string } | null;
+  cluster: string;
+  tags: string[];
   outboundLinks: string[];
   backlinks: BacklinkItem[];
 }
@@ -161,6 +163,7 @@ export interface GardenData {
   cards: GardenCard[];
   cardsById: Record<string, GardenCard>;
   sections: { id: string; title: string; count: number }[];
+  tags: { name: string; count: number }[];
   mentionMap: Record<string, string>;
   filesById: Record<string, RawFile>;
   timeline: TimelineEvent[];

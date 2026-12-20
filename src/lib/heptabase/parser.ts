@@ -165,6 +165,19 @@ function analyzeDoc(
   };
 }
 
+function extractHashtags(text: string): string[] {
+  const matches = text.match(/(?:^|\s)#([\p{L}\p{N}_-]{2,24})/gu);
+  if (!matches) return [];
+  const set = new Set<string>();
+  for (const m of matches) {
+    const tag = m.trim().slice(1);
+    // Skip hex color codes like #fff or #1a2b3c
+    if (/^[0-9a-fA-F]{3,6}$/.test(tag)) continue;
+    set.add(tag);
+  }
+  return Array.from(set);
+}
+
 export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
   const whiteboardName =
     raw.whiteboards?.[0]?.name || "Navigate in Haze";
@@ -254,6 +267,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     );
     const wordCount = countWords(plainText);
     const readingMinutes = Math.max(1, Math.ceil(wordCount / 300));
+    const tags = extractHashtags(plainText);
 
     const card: GardenCard = {
       id: rc.id,
@@ -267,6 +281,8 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
       readingMinutes,
       headings,
       section: cardToSection.get(rc.id) || null,
+      cluster: cardToSection.get(rc.id)?.title || "未分类",
+      tags,
       outboundLinks,
       backlinks: [],
     };
@@ -339,6 +355,44 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     (a, b) => b.count - a.count
   );
 
+  // Assign smart fallback clusters when cards aren't placed in Heptabase Sections
+  const indexTitles = new Set([
+    "about",
+    "about - english",
+    "blogs",
+    "blog",
+    "projects",
+    "project",
+    "links",
+    "notes",
+  ]);
+  for (const card of cards) {
+    if (card.section) {
+      card.cluster = card.section.title;
+      continue;
+    }
+    const lowerTitle = card.title.toLowerCase();
+    const publicOutbound = card.outboundLinks.filter((id) => Boolean(cardsById[id]));
+    if (indexTitles.has(lowerTitle) || publicOutbound.length >= 2) {
+      card.cluster = "核心索引";
+    } else if (publicOutbound.length > 0 || card.backlinks.length > 0) {
+      card.cluster = "关联笔记";
+    } else {
+      card.cluster = "独立随笔";
+    }
+  }
+
+  // Aggregate hashtags
+  const tagCounts = new Map<string, number>();
+  for (const card of cards) {
+    for (const tag of card.tags) {
+      tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+    }
+  }
+  const tags = Array.from(tagCounts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+
   // Build Timeline & Heatmap
   const timeline: TimelineEvent[] = [];
   const heatmap: Record<string, HeatmapDay> = {};
@@ -410,6 +464,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     cards,
     cardsById,
     sections,
+    tags,
     mentionMap,
     filesById,
     timeline,
