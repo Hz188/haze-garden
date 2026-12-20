@@ -10,7 +10,9 @@ import {
   Layers,
   Link2,
   List,
+  User,
 } from "lucide-react";
+import { siteConfig } from "@/config/site";
 import { getGardenData } from "@/lib/heptabase/fetch";
 import { formatDate } from "@/lib/date";
 import {
@@ -127,6 +129,32 @@ export default async function NoteDetailPage({
             cardsPreviewMap={cardsPreviewMap}
             mentionMap={garden.mentionMap}
           />
+
+          {/* Author Card at bottom of article */}
+          <section className="mt-12 rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-5 dark:border-zinc-800/80 dark:bg-zinc-900/30">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
+                  <User className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                    {siteConfig.author.name}
+                  </div>
+                  <p className="mt-0.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    {siteConfig.author.bio}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/about"
+                className="inline-flex shrink-0 items-center gap-1 self-start rounded-xl border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:border-zinc-400 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-zinc-600 sm:self-center"
+              >
+                <span>关于作者</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </section>
 
           {/* Backlinks Section */}
           <section className="mt-14 border-t border-zinc-200/80 pt-8 dark:border-zinc-800/80">

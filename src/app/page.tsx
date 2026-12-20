@@ -20,7 +20,6 @@ export default async function HomePage() {
   const garden = await getGardenData();
   const recentCards = garden.cards.slice(0, 6);
   const recentEvents = garden.timeline.slice(0, 5);
-  const aboutCard = garden.cardsById[siteConfig.specialCards.about];
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
@@ -66,15 +65,6 @@ export default async function HomePage() {
             <Layers className="h-4 w-4" />
             <span>堆叠卡片漫游</span>
           </Link>
-          {aboutCard && (
-            <Link
-              href={`/notes/${aboutCard.id}`}
-              className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
-            >
-              <span>关于我</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          )}
         </div>
       </section>
 

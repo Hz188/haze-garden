@@ -12,6 +12,7 @@ import {
   Moon,
   Sparkles,
   Sun,
+  User,
 } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import { CommandSearch, SearchableCard } from "./CommandSearch";
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { href: "/garden", label: "漫游", icon: Layers },
   { href: "/timeline", label: "时间线", icon: Clock },
   { href: "/activity", label: "热力图", icon: Activity },
+  { href: "/about", label: "关于", icon: User },
 ];
 
 export function Navbar({ searchCards }: NavbarProps) {

@@ -19,10 +19,10 @@ export function Footer() {
 
         <div className="flex items-center gap-4">
           <Link
-            href={`/notes/${siteConfig.specialCards.about}`}
+            href="/about"
             className="transition-colors hover:text-zinc-900 dark:hover:text-zinc-100"
           >
-            About
+            关于
           </Link>
           <Link
             href={`/notes/${siteConfig.specialCards.links}`}
