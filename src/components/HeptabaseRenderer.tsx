@@ -689,7 +689,13 @@ export function HeptabaseRenderer({
         }
 
         case "image": {
-          const src = (node.attrs?.src as string | null) || null;
+          const rawSrc = (node.attrs?.src as string | null) || null;
+          const fileId = (node.attrs?.fileId as string | null) || null;
+          const src =
+            rawSrc ||
+            (fileId
+              ? `/api/heptabase-file/${encodeURIComponent(fileId)}`
+              : null);
           const alt = (node.attrs?.alt as string | null) || null;
           const width = (node.attrs?.width as string | number | null) || null;
           const alignment = (node.attrs?.alignment as string | null) || null;
