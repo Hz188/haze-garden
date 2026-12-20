@@ -4,7 +4,7 @@ import { siteConfig } from "@/config/site";
 import { getGardenData } from "@/lib/heptabase/fetch";
 import { StackedGarden } from "@/components/StackedGarden";
 
-export const revalidate = 600;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "数字花园漫游",

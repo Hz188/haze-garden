@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { getGardenData } from "@/lib/heptabase/fetch";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 
-export const revalidate = 600;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "活跃热力图",

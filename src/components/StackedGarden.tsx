@@ -192,6 +192,7 @@ export function StackedGarden({
 
                 <HeptabaseRenderer
                   doc={card.doc}
+                  cardId={card.id}
                   headings={card.headings}
                   cardsPreviewMap={cardsPreviewMap}
                   mentionMap={mentionMap}

@@ -22,7 +22,7 @@ import { ShareButton } from "@/components/ShareButton";
 import { NoteWorkspace, SidebarNoteItem } from "@/components/NoteWorkspace";
 import { GraphNeighbor } from "@/components/LocalGraph";
 
-export const revalidate = 600;
+export const revalidate = 60;
 
 export async function generateStaticParams() {
   try {
@@ -174,6 +174,7 @@ export default async function NoteDetailPage({
 
         <HeptabaseRenderer
           doc={card.doc}
+          cardId={card.id}
           headings={card.headings}
           cardsPreviewMap={cardsPreviewMap}
           mentionMap={garden.mentionMap}

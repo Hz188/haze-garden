@@ -26,6 +26,7 @@ export interface CardPreviewMeta {
 
 interface HeptabaseRendererProps {
   doc: PMDoc;
+  cardId?: string;
   headings?: CardHeading[];
   cardsPreviewMap: Record<string, CardPreviewMeta>;
   mentionMap: Record<string, string>;
@@ -314,6 +315,7 @@ function renderMath(latex: string, displayMode: boolean) {
 
 export function HeptabaseRenderer({
   doc,
+  cardId,
   headings = [],
   cardsPreviewMap,
   mentionMap,
@@ -691,10 +693,11 @@ export function HeptabaseRenderer({
         case "image": {
           const rawSrc = (node.attrs?.src as string | null) || null;
           const fileId = (node.attrs?.fileId as string | null) || null;
+          const query = cardId ? `?cardId=${encodeURIComponent(cardId)}` : "";
           const src =
             rawSrc ||
             (fileId
-              ? `/api/heptabase-file/${encodeURIComponent(fileId)}`
+              ? `/api/heptabase-file/${encodeURIComponent(fileId)}${query}`
               : null);
           const alt = (node.attrs?.alt as string | null) || null;
           const width = (node.attrs?.width as string | number | null) || null;

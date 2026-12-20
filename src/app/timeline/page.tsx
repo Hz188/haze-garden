@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { getGardenData } from "@/lib/heptabase/fetch";
 import { TimelineView } from "@/components/TimelineView";
 
-export const revalidate = 600;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "更新时间线",

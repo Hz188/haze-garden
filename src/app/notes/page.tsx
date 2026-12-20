@@ -6,7 +6,7 @@ import {
   NotesDirectory,
 } from "@/components/NotesDirectory";
 
-export const revalidate = 600;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "文章与笔记",

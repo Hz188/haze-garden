@@ -15,7 +15,7 @@ import {
   HeptabaseRenderer,
 } from "@/components/HeptabaseRenderer";
 
-export const revalidate = 600;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "关于",
@@ -123,6 +123,7 @@ export default async function AboutPage() {
 
           <HeptabaseRenderer
             doc={aboutCard.doc}
+            cardId={aboutCard.id}
             headings={aboutCard.headings}
             cardsPreviewMap={cardsPreviewMap}
             mentionMap={garden.mentionMap}

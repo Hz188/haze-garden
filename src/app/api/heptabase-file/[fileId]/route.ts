@@ -1,36 +1,64 @@
 import { NextRequest, NextResponse } from "next/server";
 import { siteConfig } from "@/config/site";
+import { isLiveWhiteboardId } from "@/lib/heptabase/fetch";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ fileId: string }> }
 ) {
   const { fileId } = await context.params;
+  const cardId = request.nextUrl.searchParams.get("cardId");
+  const mimeType = request.nextUrl.searchParams.get("type") || "image/png";
 
   if (!fileId || !UUID_REGEX.test(fileId)) {
     return NextResponse.json({ error: "Invalid fileId" }, { status: 400 });
   }
 
   try {
-    const res = await fetch(
-      "https://api.heptabase.com/v1/getDownloadUrlFromWhiteboard",
-      {
+    let res: Response;
+
+    if (isLiveWhiteboardId(siteConfig.whiteboardId) && cardId && UUID_REGEX.test(cardId)) {
+      res = await fetch("https://api.heptabase.com/v1/file", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Heptabase-Db-Schema-Version": "145",
         },
         body: JSON.stringify({
+          token: "",
           fileId,
-          secret: siteConfig.whiteboardId,
+          type: mimeType,
+          reference: {
+            objectId: cardId,
+            objectType: "card",
+          },
+          permissionCheckMode: "public",
         }),
         next: {
           revalidate: 3600,
         },
-      }
-    );
+      });
+    } else {
+      res = await fetch(
+        "https://api.heptabase.com/v1/getDownloadUrlFromWhiteboard",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            fileId,
+            secret: siteConfig.whiteboardId,
+          }),
+          next: {
+            revalidate: 3600,
+          },
+        }
+      );
+    }
 
     if (!res.ok) {
       return NextResponse.json(

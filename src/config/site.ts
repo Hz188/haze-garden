@@ -11,12 +11,12 @@ export const siteConfig = {
     twitter: "https://twitter.com/Hzz188",
     email: "haze188@qq.com",
   },
-  // 可通过环境变量 HEPTABASE_WHITEBOARD_ID 覆盖
+  // 支持新版实时公开白板 UUID（/p/whiteboard/<UUID>）或旧版静态分享 secret（/w/<secret>）
   whiteboardId:
     process.env.HEPTABASE_WHITEBOARD_ID ||
-    "147e656f8ddeba8698eaa5caceb66836fceb945598e81c59cd8de750de350a8c",
-  // ISR 自动同步间隔（秒），默认 10 分钟
-  revalidateSeconds: Number(process.env.REVALIDATE_SECONDS || 600),
+    "1c52601b-2b2d-4266-b018-fc18753e5032",
+  // ISR 自动同步间隔（秒），默认 60 秒（1 分钟准实时同步）
+  revalidateSeconds: Number(process.env.REVALIDATE_SECONDS || 60),
   // 站点 URL，用于 SEO / RSS
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
   // 特殊卡片 ID（用于快捷入口，若白板中不存在会自动降级）

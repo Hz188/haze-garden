@@ -14,7 +14,7 @@ import { getGardenData } from "@/lib/heptabase/fetch";
 import { formatDate, formatMonthDay, formatRelativeTime } from "@/lib/date";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 
-export const revalidate = 600;
+export const revalidate = 60;
 
 export default async function HomePage() {
   const garden = await getGardenData();
