@@ -24,33 +24,35 @@ export default async function HomePage() {
   return (
     <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
       {/* Hero */}
-      <section className="max-w-2xl">
-        <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          <span>
-            已从 Heptabase 公开白板自动同步 ·{" "}
-            {garden.stats.lastUpdated
-              ? `最近更新于 ${formatRelativeTime(garden.stats.lastUpdated)}`
-              : "实时在线"}
-          </span>
+      <section className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <div className="max-w-xl">
+          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span>
+              已从 Heptabase 公开白板自动同步 ·{" "}
+              {garden.stats.lastUpdated
+                ? `最近更新于 ${formatRelativeTime(garden.stats.lastUpdated)}`
+                : "实时在线"}
+            </span>
+          </div>
+
+          <h1 className="mt-5 text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-4xl">
+            {siteConfig.title}
+          </h1>
+          <p className="mt-3 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
+            {siteConfig.author.bio} 这里融合了
+            <span className="font-medium text-zinc-900 dark:text-zinc-200">
+              博客的清晰阅读体验
+            </span>
+            与
+            <span className="font-medium text-zinc-900 dark:text-zinc-200">
+              数字花园的双向链接漫游
+            </span>
+            ，记录持续生长的想法与笔记。
+          </p>
         </div>
 
-        <h1 className="mt-5 text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-4xl">
-          {siteConfig.title}
-        </h1>
-        <p className="mt-3 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
-          {siteConfig.author.bio} 这里融合了
-          <span className="font-medium text-zinc-900 dark:text-zinc-200">
-            博客的清晰阅读体验
-          </span>
-          与
-          <span className="font-medium text-zinc-900 dark:text-zinc-200">
-            数字花园的双向链接漫游
-          </span>
-          ，记录持续生长的想法与笔记。
-        </p>
-
-        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5 md:pb-1">
           <Link
             href="/notes"
             className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 dark:bg-zinc-100 dark:text-zinc-950"
