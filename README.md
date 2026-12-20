@@ -1,4 +1,4 @@
-# Navigate in Haze — Heptabase Blog & Digital Garden
+# Navigating Through the Haze — Heptabase Blog & Digital Garden
 
 由 **Heptabase 公开白板** 自动同步驱动的个人博客与数字花园，基于 **Next.js (App Router) + TypeScript + Tailwind CSS** 从零独立开发。
 

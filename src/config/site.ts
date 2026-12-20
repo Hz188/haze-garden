@@ -1,5 +1,5 @@
 export const siteConfig = {
-  title: "Navigate in Haze",
+  title: "Navigating Through the Haze",
   shortTitle: "Haze",
   tagline: "在迷蒙中探索方向 · 博客与数字花园",
   description:

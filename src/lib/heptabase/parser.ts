@@ -180,7 +180,7 @@ function extractHashtags(text: string): string[] {
 
 export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
   const whiteboardName =
-    raw.whiteboards?.[0]?.name || "Navigate in Haze";
+    raw.whiteboards?.[0]?.name || "Navigating Through the Haze";
 
   // Build mention map from both cards and mentionInfos
   const mentionMap: Record<string, string> = {};
