@@ -1,0 +1,194 @@
+import React from "react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Calendar,
+  Clock,
+  Layers,
+  Link2,
+  List,
+} from "lucide-react";
+import { getGardenData } from "@/lib/heptabase/fetch";
+import { formatDate } from "@/lib/date";
+import {
+  CardPreviewMeta,
+  HeptabaseRenderer,
+} from "@/components/HeptabaseRenderer";
+import { ShareButton } from "@/components/ShareButton";
+
+export const revalidate = 600;
+
+export async function generateStaticParams() {
+  try {
+    const garden = await getGardenData();
+    return garden.cards.map((c) => ({ id: c.id }));
+  } catch {
+    return [];
+  }
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const garden = await getGardenData();
+  const card = garden.cardsById[id];
+  if (!card) return { title: "未找到卡片" };
+  return {
+    title: card.title,
+    description: card.excerpt || card.title,
+  };
+}
+
+export default async function NoteDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const garden = await getGardenData();
+  const card = garden.cardsById[id];
+
+  if (!card) {
+    notFound();
+  }
+
+  const cardsPreviewMap: Record<string, CardPreviewMeta> = {};
+  for (const c of garden.cards) {
+    cardsPreviewMap[c.id] = {
+      id: c.id,
+      title: c.title,
+      excerpt: c.excerpt,
+      lastEditedTime: c.lastEditedTime,
+    };
+  }
+
+  const hasToc = card.headings.length >= 2;
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      {/* Top action bar */}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href="/notes"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>返回文章列表</span>
+        </Link>
+
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/garden?stack=${card.id}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:text-zinc-50"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>在堆叠模式中漫游</span>
+          </Link>
+          <ShareButton path={`/notes/${card.id}`} />
+        </div>
+      </div>
+
+      <div className="grid gap-12 lg:grid-cols-12">
+        {/* Main Article Column */}
+        <article className={hasToc ? "lg:col-span-8" : "lg:col-span-9"}>
+          <header className="mb-8 border-b border-zinc-200/80 pb-6 dark:border-zinc-800/80">
+            {card.section && (
+              <span className="mb-3 inline-block rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+                {card.section.title}
+              </span>
+            )}
+            <h1 className="text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+              {card.title}
+            </h1>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-zinc-400">
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5" />
+                创建于 {formatDate(card.createdTime)}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" />
+                更新于 {formatDate(card.lastEditedTime)}
+              </span>
+              <span>
+                {card.wordCount} 字 · 约 {card.readingMinutes} 分钟阅读
+              </span>
+            </div>
+          </header>
+
+          <HeptabaseRenderer
+            doc={card.doc}
+            headings={card.headings}
+            cardsPreviewMap={cardsPreviewMap}
+            mentionMap={garden.mentionMap}
+          />
+
+          {/* Backlinks Section */}
+          <section className="mt-14 border-t border-zinc-200/80 pt-8 dark:border-zinc-800/80">
+            <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <Link2 className="h-3.5 w-3.5" />
+              <span>反向链接 · Links to this page ({card.backlinks.length})</span>
+            </h2>
+
+            {card.backlinks.length === 0 ? (
+              <p className="text-sm text-zinc-400">
+                暂无其他公开卡片链接到当前页面。
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {card.backlinks.map((bl) => (
+                  <Link
+                    key={bl.id}
+                    href={`/notes/${bl.id}`}
+                    className="group rounded-xl border border-zinc-200/80 bg-zinc-50/40 p-4 transition-colors hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-800/80 dark:bg-zinc-900/30 dark:hover:border-zinc-600"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                        {bl.title}
+                      </h3>
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </div>
+                    {bl.excerpt && (
+                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                        {bl.excerpt}
+                      </p>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        </article>
+
+        {/* Sticky Table of Contents on Desktop */}
+        {hasToc && (
+          <aside className="hidden lg:col-span-4 lg:block">
+            <div className="sticky top-24 rounded-2xl border border-zinc-200/80 bg-zinc-50/40 p-5 dark:border-zinc-800/80 dark:bg-zinc-900/30">
+              <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <List className="h-3.5 w-3.5" />
+                <span>目录大纲</span>
+              </div>
+              <nav className="space-y-1.5 text-xs">
+                {card.headings.map((h) => (
+                  <a
+                    key={h.id}
+                    href={`#${h.id}`}
+                    style={{ paddingLeft: `${(h.level - 2) * 12}px` }}
+                    className="block truncate py-0.5 text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
+                  >
+                    {h.text}
+                  </a>
+                ))}
+              </nav>
+            </div>
+          </aside>
+        )}
+      </div>
+    </main>
+  );
+}
