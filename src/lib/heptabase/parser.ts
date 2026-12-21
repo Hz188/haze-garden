@@ -6,8 +6,13 @@ import {
   HeatmapDay,
   PMDoc,
   PMNode,
+  RawCardInstance,
   RawFile,
+  RawSection,
+  RawWhiteboard,
   RawWhiteboardResponse,
+  SeriesChapterGroup,
+  SeriesItem,
   TimelineEvent,
 } from "./types";
 
@@ -30,7 +35,48 @@ function slugifyHeading(text: string, index: number): string {
   return clean ? `${clean}-${index}` : `heading-${index}`;
 }
 
-function extractNodeText(node: PMNode, mentionMap: Record<string, string>): string {
+function extractLeadingNumber(title: string): number | null {
+  const trimmed = title.trim();
+  const numMatch =
+    trimmed.match(/^(\d+)[\s.\-_、:：)]/) ||
+    trimmed.match(/^第\s*(\d+)\s*[章节篇讲课]/) ||
+    trimmed.match(/^(?:part|chapter|ep)\s*(\d+)/i);
+  if (!numMatch) return null;
+  const n = Number(numMatch[1]);
+  return Number.isNaN(n) ? null : n;
+}
+
+function compareByOrderOrLayout(
+  a: { title: string; x?: number; y?: number; createdTime?: string },
+  b: { title: string; x?: number; y?: number; createdTime?: string }
+): number {
+  const na = extractLeadingNumber(a.title);
+  const nb = extractLeadingNumber(b.title);
+  if (na !== null && nb !== null && na !== nb) return na - nb;
+  if (na !== null && nb === null) return -1;
+  if (na === null && nb !== null) return 1;
+
+  if (typeof a.y === "number" && typeof b.y === "number") {
+    const rowA = Math.round(a.y / 260);
+    const rowB = Math.round(b.y / 260);
+    if (rowA !== rowB) return rowA - rowB;
+    if (typeof a.x === "number" && typeof b.x === "number" && a.x !== b.x) {
+      return a.x - b.x;
+    }
+  }
+
+  if (a.createdTime && b.createdTime) {
+    return (
+      new Date(a.createdTime).getTime() - new Date(b.createdTime).getTime()
+    );
+  }
+  return a.title.localeCompare(b.title, "zh-CN");
+}
+
+function extractNodeText(
+  node: PMNode,
+  mentionMap: Record<string, string>
+): string {
   if (node.type === "text" && typeof node.text === "string") {
     return node.text;
   }
@@ -49,7 +95,9 @@ function extractNodeText(node: PMNode, mentionMap: Record<string, string>): stri
     return typeof name === "string" ? name : "";
   }
   if (node.type === "math_inline" || node.type === "math_display") {
-    return (node.content || []).map((c) => extractNodeText(c, mentionMap)).join("");
+    return (node.content || [])
+      .map((c) => extractNodeText(c, mentionMap))
+      .join("");
   }
   if (!node.content || node.content.length === 0) return "";
   const separator =
@@ -59,13 +107,18 @@ function extractNodeText(node: PMNode, mentionMap: Record<string, string>): stri
     node.type === "code_block"
       ? ""
       : " ";
-  return node.content.map((c) => extractNodeText(c, mentionMap)).join(separator);
+  return node.content
+    .map((c) => extractNodeText(c, mentionMap))
+    .join(separator);
 }
 
 function countWords(text: string): number {
   const cjkMatches = text.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g);
   const cjkCount = cjkMatches ? cjkMatches.length : 0;
-  const nonCjk = text.replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ");
+  const nonCjk = text.replace(
+    /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g,
+    " "
+  );
   const wordMatches = nonCjk.match(/[a-zA-Z0-9_]+/g);
   const wordCount = wordMatches ? wordMatches.length : 0;
   return cjkCount + wordCount;
@@ -171,7 +224,6 @@ function extractHashtags(text: string): string[] {
   const set = new Set<string>();
   for (const m of matches) {
     const tag = m.trim().slice(1);
-    // Skip hex color codes like #fff or #1a2b3c
     if (/^[0-9a-fA-F]{3,6}$/.test(tag)) continue;
     set.add(tag);
   }
@@ -179,10 +231,19 @@ function extractHashtags(text: string): string[] {
 }
 
 export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
-  const whiteboardName =
-    raw.whiteboards?.[0]?.name || "Navigating Through the Haze";
+  const rootWhiteboardId =
+    raw.rootWhiteboardId || raw.whiteboards?.[0]?.id || "";
+  const whiteboardsById = new Map<string, RawWhiteboard>();
+  for (const wb of raw.whiteboards || []) {
+    if (wb.id) whiteboardsById.set(wb.id, wb);
+  }
 
-  // Build mention map from both cards and mentionInfos
+  const whiteboardName =
+    whiteboardsById.get(rootWhiteboardId)?.name ||
+    raw.whiteboards?.[0]?.name ||
+    "Navigating Through the Haze";
+
+  // Build mention map
   const mentionMap: Record<string, string> = {};
   const rawMentions = [
     ...(raw.mentionInfos || []),
@@ -196,8 +257,11 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     }
   }
 
-  // Deduplicate and filter non-trashed cards
-  const uniqueRawCards = new Map<string, (typeof raw.cards extends (infer T)[] | undefined ? T : never)>();
+  // Deduplicate non-trashed cards
+  const uniqueRawCards = new Map<
+    string,
+    NonNullable<RawWhiteboardResponse["cards"]>[number]
+  >();
   for (const c of raw.cards || []) {
     if (!c.isTrashed && c.id && !uniqueRawCards.has(c.id)) {
       uniqueRawCards.set(c.id, c);
@@ -205,42 +269,49 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     }
   }
 
-  // Map files by ID
   const filesById: Record<string, RawFile> = {};
   for (const f of raw.files || []) {
     if (f.id) filesById[f.id] = f;
   }
 
-  // Map sections -> cardId via cardInstances & sectionObjectRelations
-  const sectionMap = new Map<string, { id: string; title: string }>();
+  // Index sections & cardInstances
+  const sectionById = new Map<string, RawSection>();
   for (const s of raw.sections || []) {
-    if (s.id) {
-      sectionMap.set(s.id, {
-        id: s.id,
-        title: s.title?.trim() || "未命名分区",
+    if (s.id) sectionById.set(s.id, s);
+  }
+
+  const cardInstances = raw.cardInstances || [];
+  const instanceById = new Map<string, RawCardInstance>();
+  for (const inst of cardInstances) {
+    if (inst.id) instanceById.set(inst.id, inst);
+  }
+
+  // Map cardInstanceId -> sectionId
+  const instanceToSectionId = new Map<string, string>();
+  for (const rel of raw.sectionObjectRelations || []) {
+    if (rel.objectType === "cardInstance" && rel.sectionId && rel.objectId) {
+      instanceToSectionId.set(rel.objectId, rel.sectionId);
+    }
+  }
+
+  // Primary section per card (prefer child whiteboard sections if card is in multiple)
+  const cardToSection = new Map<string, { id: string; title: string }>();
+  for (const inst of cardInstances) {
+    const secId = instanceToSectionId.get(inst.id);
+    if (!secId) continue;
+    const sec = sectionById.get(secId);
+    if (!sec) continue;
+    const isChildWb =
+      inst.whiteboardId && inst.whiteboardId !== rootWhiteboardId;
+    if (!cardToSection.has(inst.cardId) || isChildWb) {
+      cardToSection.set(inst.cardId, {
+        id: sec.id,
+        title: sec.title?.trim() || "未命名分区",
       });
     }
   }
 
-  const instanceToCardId = new Map<string, string>();
-  for (const inst of raw.cardInstances || []) {
-    if (inst.id && inst.cardId) {
-      instanceToCardId.set(inst.id, inst.cardId);
-    }
-  }
-
-  const cardToSection = new Map<string, { id: string; title: string }>();
-  for (const rel of raw.sectionObjectRelations || []) {
-    if (rel.objectType === "cardInstance") {
-      const cardId = instanceToCardId.get(rel.objectId);
-      const sec = sectionMap.get(rel.sectionId);
-      if (cardId && sec) {
-        cardToSection.set(cardId, sec);
-      }
-    }
-  }
-
-  // Parse each card
+  // Parse all cards
   const cards: GardenCard[] = [];
   const cardsById: Record<string, GardenCard> = {};
 
@@ -281,6 +352,10 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
       readingMinutes,
       headings,
       section: cardToSection.get(rc.id) || null,
+      seriesId: null,
+      seriesTitle: null,
+      seriesModuleTitle: null,
+      seriesOrder: null,
       cluster: cardToSection.get(rc.id)?.title || "未分类",
       tags,
       outboundLinks,
@@ -291,7 +366,233 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     cardsById[card.id] = card;
   }
 
-  // Compute backlinks from outboundLinks + whiteboard connections
+  // Build Series (Level 1: Child Whiteboards -> Level 2: Sections inside them;
+  // plus Root Whiteboard Sections as lightweight single-level Series)
+  const series: SeriesItem[] = [];
+  const seriesById: Record<string, SeriesItem> = {};
+
+  // Helper to pick a description from an intro/readme card or first card
+  const pickSeriesDescription = (
+    title: string,
+    cardIds: string[]
+  ): string => {
+    const lowerTitle = title.toLowerCase();
+    const introCard = cardIds
+      .map((id) => cardsById[id])
+      .find(
+        (c) =>
+          c &&
+          (c.title.toLowerCase() === lowerTitle ||
+            c.title.toLowerCase() === "readme" ||
+            c.title.includes("导读") ||
+            c.title.includes("简介"))
+      );
+    if (introCard?.excerpt) return introCard.excerpt;
+    const first = cardsById[cardIds[0]];
+    return first?.excerpt || `共收录 ${cardIds.length} 篇系列笔记`;
+  };
+
+  // 1) Child Whiteboards as Two-Level Series
+  const childWhiteboardIds = Array.from(whiteboardsById.keys()).filter(
+    (id) => id !== rootWhiteboardId
+  );
+
+  for (const wbId of childWhiteboardIds) {
+    const wb = whiteboardsById.get(wbId);
+    const wbTitle = wb?.name?.trim() || "未命名专栏";
+
+    const wbInstances = cardInstances.filter(
+      (ci) => ci.whiteboardId === wbId && Boolean(cardsById[ci.cardId])
+    );
+    if (wbInstances.length === 0) continue;
+
+    // Group instances by Section inside this child whiteboard
+    const secBuckets = new Map<string, RawCardInstance[]>();
+    const ungrouped: RawCardInstance[] = [];
+
+    for (const inst of wbInstances) {
+      const secId = instanceToSectionId.get(inst.id);
+      if (secId && sectionById.has(secId)) {
+        const arr = secBuckets.get(secId) || [];
+        arr.push(inst);
+        secBuckets.set(secId, arr);
+      } else {
+        ungrouped.push(inst);
+      }
+    }
+
+    const groups: SeriesChapterGroup[] = [];
+
+    // Sort sections by leading number or spatial coordinates
+    const sortedSections = Array.from(secBuckets.keys())
+      .map((secId) => sectionById.get(secId)!)
+      .sort((a, b) =>
+        compareByOrderOrLayout(
+          { title: a.title || "", x: a.x, y: a.y },
+          { title: b.title || "", x: b.x, y: b.y }
+        )
+      );
+
+    const seenInSeries = new Set<string>();
+    const pushInstances = (
+      instances: RawCardInstance[],
+      groupId: string,
+      groupTitle: string
+    ) => {
+      const sorted = [...instances].sort((a, b) =>
+        compareByOrderOrLayout(
+          {
+            title: cardsById[a.cardId].title,
+            x: a.x,
+            y: a.y,
+            createdTime: cardsById[a.cardId].createdTime,
+          },
+          {
+            title: cardsById[b.cardId].title,
+            x: b.x,
+            y: b.y,
+            createdTime: cardsById[b.cardId].createdTime,
+          }
+        )
+      );
+      const ids: string[] = [];
+      for (const inst of sorted) {
+        if (!seenInSeries.has(inst.cardId)) {
+          seenInSeries.add(inst.cardId);
+          ids.push(inst.cardId);
+        }
+      }
+      if (ids.length > 0) {
+        groups.push({ id: groupId, title: groupTitle, cardIds: ids });
+      }
+    };
+
+    for (const sec of sortedSections) {
+      pushInstances(
+        secBuckets.get(sec.id) || [],
+        sec.id,
+        sec.title?.trim() || "未命名模块"
+      );
+    }
+
+    if (ungrouped.length > 0) {
+      pushInstances(
+        ungrouped,
+        `${wbId}-ungrouped`,
+        groups.length > 0 ? "其他章节" : ""
+      );
+    }
+
+    const allCardIds = groups.flatMap((g) => g.cardIds);
+    if (allCardIds.length === 0) continue;
+
+    let totalWords = 0;
+    let latestTime = "";
+    allCardIds.forEach((cardId, idx) => {
+      const c = cardsById[cardId];
+      if (!c) return;
+      totalWords += c.wordCount;
+      if (!latestTime || c.lastEditedTime > latestTime) {
+        latestTime = c.lastEditedTime;
+      }
+      const grp = groups.find((g) => g.cardIds.includes(cardId));
+      c.seriesId = wbId;
+      c.seriesTitle = wbTitle;
+      c.seriesModuleTitle = grp?.title || null;
+      c.seriesOrder = idx + 1;
+      c.cluster = wbTitle;
+    });
+
+    const item: SeriesItem = {
+      id: wbId,
+      title: wbTitle,
+      description: pickSeriesDescription(wbTitle, allCardIds),
+      sourceType: "whiteboard",
+      groups,
+      cardIds: allCardIds,
+      totalWords,
+      lastEditedTime: latestTime || new Date().toISOString(),
+    };
+    series.push(item);
+    seriesById[item.id] = item;
+  }
+
+  // 2) Root Whiteboard Sections as lightweight single-level Series
+  const rootSections = Array.from(sectionById.values())
+    .filter((s) => !s.whiteboardId || s.whiteboardId === rootWhiteboardId)
+    .sort((a, b) =>
+      compareByOrderOrLayout(
+        { title: a.title || "", x: a.x, y: a.y },
+        { title: b.title || "", x: b.x, y: b.y }
+      )
+    );
+
+  for (const sec of rootSections) {
+    const secTitle = sec.title?.trim() || "未命名专题";
+    const secInstances = cardInstances.filter(
+      (ci) =>
+        instanceToSectionId.get(ci.id) === sec.id &&
+        Boolean(cardsById[ci.cardId]) &&
+        !cardsById[ci.cardId].seriesId
+    );
+    if (secInstances.length === 0) continue;
+
+    const sorted = [...secInstances].sort((a, b) =>
+      compareByOrderOrLayout(
+        {
+          title: cardsById[a.cardId].title,
+          x: a.x,
+          y: a.y,
+          createdTime: cardsById[a.cardId].createdTime,
+        },
+        {
+          title: cardsById[b.cardId].title,
+          x: b.x,
+          y: b.y,
+          createdTime: cardsById[b.cardId].createdTime,
+        }
+      )
+    );
+
+    const cardIds = Array.from(new Set(sorted.map((i) => i.cardId)));
+    let totalWords = 0;
+    let latestTime = "";
+    cardIds.forEach((cardId, idx) => {
+      const c = cardsById[cardId];
+      if (!c) return;
+      totalWords += c.wordCount;
+      if (!latestTime || c.lastEditedTime > latestTime) {
+        latestTime = c.lastEditedTime;
+      }
+      c.seriesId = sec.id;
+      c.seriesTitle = secTitle;
+      c.seriesModuleTitle = null;
+      c.seriesOrder = idx + 1;
+      c.cluster = secTitle;
+    });
+
+    const item: SeriesItem = {
+      id: sec.id,
+      title: secTitle,
+      description: pickSeriesDescription(secTitle, cardIds),
+      sourceType: "section",
+      groups: [{ id: sec.id, title: "", cardIds }],
+      cardIds,
+      totalWords,
+      lastEditedTime: latestTime || new Date().toISOString(),
+    };
+    series.push(item);
+    seriesById[item.id] = item;
+  }
+
+  // Sort series by lastEditedTime descending
+  series.sort(
+    (a, b) =>
+      new Date(b.lastEditedTime).getTime() -
+      new Date(a.lastEditedTime).getTime()
+  );
+
+  // Compute backlinks
   const backlinkSets = new Map<string, Set<string>>();
   for (const card of cards) {
     for (const targetId of card.outboundLinks) {
@@ -336,7 +637,10 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
   }
 
   // Aggregate section counts
-  const sectionCounts = new Map<string, { id: string; title: string; count: number }>();
+  const sectionCounts = new Map<
+    string,
+    { id: string; title: string; count: number }
+  >();
   for (const card of cards) {
     if (card.section) {
       const existing = sectionCounts.get(card.section.id);
@@ -355,7 +659,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     (a, b) => b.count - a.count
   );
 
-  // Assign smart fallback clusters when cards aren't placed in Heptabase Sections
+  // Assign smart fallback clusters for cards not belonging to any Series
   const indexTitles = new Set([
     "about",
     "about - english",
@@ -367,12 +671,18 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     "notes",
   ]);
   for (const card of cards) {
+    if (card.seriesTitle) {
+      card.cluster = card.seriesTitle;
+      continue;
+    }
     if (card.section) {
       card.cluster = card.section.title;
       continue;
     }
     const lowerTitle = card.title.toLowerCase();
-    const publicOutbound = card.outboundLinks.filter((id) => Boolean(cardsById[id]));
+    const publicOutbound = card.outboundLinks.filter((id) =>
+      Boolean(cardsById[id])
+    );
     if (indexTitles.has(lowerTitle) || publicOutbound.length >= 2) {
       card.cluster = "核心索引";
     } else if (publicOutbound.length > 0 || card.backlinks.length > 0) {
@@ -432,11 +742,10 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
       timestamp: card.createdTime,
       dateKey: createdKey,
       excerpt: card.excerpt,
-      section: card.section?.title || null,
+      section: card.seriesTitle || card.section?.title || null,
     });
     pushHeatmap(createdKey, card, "created", card.createdTime);
 
-    // Only emit a separate "updated" event if edited on a different day from creation
     if (editedKey !== createdKey) {
       timeline.push({
         id: `${card.id}-updated`,
@@ -446,7 +755,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
         timestamp: card.lastEditedTime,
         dateKey: editedKey,
         excerpt: card.excerpt,
-        section: card.section?.title || null,
+        section: card.seriesTitle || card.section?.title || null,
       });
       pushHeatmap(editedKey, card, "updated", card.lastEditedTime);
     }
@@ -463,6 +772,8 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     fetchedAt: new Date().toISOString(),
     cards,
     cardsById,
+    series,
+    seriesById,
     sections,
     tags,
     mentionMap,
@@ -471,6 +782,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     heatmap,
     stats: {
       totalCards: cards.length,
+      totalSeries: series.length,
       totalWords,
       totalLinks,
       activeDays: Object.keys(heatmap).length,

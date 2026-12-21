@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  BookMarked,
   ChevronDown,
   ChevronRight,
   FileText,
@@ -13,13 +14,15 @@ import {
   PanelLeftOpen,
   Search,
 } from "lucide-react";
-import { CardHeading } from "@/lib/heptabase/types";
+import { CardHeading, SeriesItem } from "@/lib/heptabase/types";
 import { GraphNeighbor, LocalGraph } from "./LocalGraph";
 
 export interface SidebarNoteItem {
   id: string;
   title: string;
   cluster: string;
+  seriesId: string | null;
+  seriesOrder: number | null;
   tags: string[];
   lastEditedTime: string;
   backlinkCount: number;
@@ -29,6 +32,7 @@ interface NoteWorkspaceProps {
   currentId: string;
   currentTitle: string;
   allNotes: SidebarNoteItem[];
+  allSeries: SeriesItem[];
   allTags: { name: string; count: number }[];
   headings: CardHeading[];
   neighbors: GraphNeighbor[];
@@ -41,6 +45,7 @@ export function NoteWorkspace({
   currentId,
   currentTitle,
   allNotes,
+  allSeries,
   allTags,
   headings,
   neighbors,
@@ -50,7 +55,7 @@ export function NoteWorkspace({
   const [viewMode, setViewMode] = useState<"cluster" | "all">("cluster");
   const [filterText, setFilterText] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [collapsedClusters, setCollapsedClusters] = useState<
+  const [collapsedGroups, setCollapsedGroups] = useState<
     Record<string, boolean>
   >({});
 
@@ -75,6 +80,12 @@ export function NoteWorkspace({
     });
   };
 
+  const notesById = useMemo(() => {
+    const map: Record<string, SidebarNoteItem> = {};
+    for (const n of allNotes) map[n.id] = n;
+    return map;
+  }, [allNotes]);
+
   const filteredNotes = useMemo(() => {
     const q = filterText.trim().toLowerCase();
     return allNotes.filter((n) => {
@@ -88,9 +99,16 @@ export function NoteWorkspace({
     });
   }, [allNotes, filterText, selectedTag]);
 
-  const groupedClusters = useMemo(() => {
+  const filteredIdSet = useMemo(
+    () => new Set(filteredNotes.map((n) => n.id)),
+    [filteredNotes]
+  );
+
+  // Non-series notes grouped by fallback cluster
+  const standaloneClusters = useMemo(() => {
     const map = new Map<string, SidebarNoteItem[]>();
     for (const note of filteredNotes) {
+      if (note.seriesId) continue;
       const arr = map.get(note.cluster) || [];
       arr.push(note);
       map.set(note.cluster, arr);
@@ -105,8 +123,8 @@ export function NoteWorkspace({
     });
   }, [filteredNotes]);
 
-  const toggleCluster = (name: string) => {
-    setCollapsedClusters((prev) => ({ ...prev, [name]: !prev[name] }));
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   return (
@@ -141,7 +159,7 @@ export function NoteWorkspace({
                 type="text"
                 value={filterText}
                 onChange={(e) => setFilterText(e.target.value)}
-                placeholder="筛选笔记或分类..."
+                placeholder="筛选笔记、专栏或标签..."
                 className="w-full rounded-lg border border-zinc-200 bg-zinc-50/70 py-1.5 pl-8 pr-2.5 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-100 dark:focus:border-zinc-600 dark:focus:bg-zinc-950"
               />
             </div>
@@ -157,7 +175,7 @@ export function NoteWorkspace({
                     : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
                 }`}
               >
-                分类聚类
+                专栏与分类
               </button>
               <button
                 type="button"
@@ -172,7 +190,7 @@ export function NoteWorkspace({
               </button>
             </div>
 
-            {/* Optional Hashtag Pills (if any #tags exist in notes) */}
+            {/* Optional Hashtag Pills */}
             {allTags.length > 0 && (
               <div className="mb-3 flex flex-wrap gap-1">
                 {selectedTag && (
@@ -201,7 +219,7 @@ export function NoteWorkspace({
               </div>
             )}
 
-            {/* Scrollable Notes Tree */}
+            {/* Scrollable Two-Level Tree */}
             <div className="flex-1 overflow-y-auto pr-1">
               {filteredNotes.length === 0 ? (
                 <p className="py-6 text-center text-xs text-zinc-400">
@@ -229,14 +247,102 @@ export function NoteWorkspace({
                   })}
                 </ul>
               ) : (
-                <div className="space-y-3">
-                  {groupedClusters.map(([clusterName, items]) => {
-                    const collapsed = Boolean(collapsedClusters[clusterName]);
+                <div className="space-y-4">
+                  {/* Level-1 Series (with optional Level-2 Section modules) */}
+                  {allSeries.map((s) => {
+                    const visibleIds = s.cardIds.filter((id) =>
+                      filteredIdSet.has(id)
+                    );
+                    if (visibleIds.length === 0) return null;
+                    const sKey = `series-${s.id}`;
+                    const collapsed = Boolean(collapsedGroups[sKey]);
+
+                    return (
+                      <div key={s.id}>
+                        <div className="mb-1 flex items-center justify-between gap-1 px-1 py-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleGroup(sKey)}
+                            className="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] font-semibold text-zinc-700 transition-colors hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50"
+                          >
+                            {collapsed ? (
+                              <ChevronRight className="h-3 w-3 shrink-0 text-zinc-400" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3 shrink-0 text-zinc-400" />
+                            )}
+                            <BookMarked className="h-3 w-3 shrink-0 text-zinc-400" />
+                            <span className="truncate">{s.title}</span>
+                          </button>
+                          <Link
+                            href={`/series/${s.id}`}
+                            title="查看专栏主页"
+                            className="shrink-0 font-mono text-[10.5px] text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                          >
+                            {visibleIds.length}
+                          </Link>
+                        </div>
+
+                        {!collapsed && (
+                          <div className="ml-2 space-y-2 border-l border-zinc-200/80 pl-2.5 dark:border-zinc-800/80">
+                            {s.groups.map((grp) => {
+                              const grpVisible = grp.cardIds.filter((id) =>
+                                filteredIdSet.has(id)
+                              );
+                              if (grpVisible.length === 0) return null;
+
+                              return (
+                                <div key={grp.id}>
+                                  {grp.title && (
+                                    <div className="mb-1 px-2 pt-1 text-[10.5px] font-medium text-zinc-400">
+                                      {grp.title}
+                                    </div>
+                                  )}
+                                  <ul className="space-y-0.5">
+                                    {grpVisible.map((cardId) => {
+                                      const note = notesById[cardId];
+                                      if (!note) return null;
+                                      const active = note.id === currentId;
+                                      return (
+                                        <li key={note.id}>
+                                          <Link
+                                            href={`/notes/${note.id}`}
+                                            className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors ${
+                                              active
+                                                ? "bg-zinc-100 font-semibold text-zinc-950 dark:bg-zinc-900 dark:text-zinc-50"
+                                                : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900/50 dark:hover:text-zinc-100"
+                                            }`}
+                                          >
+                                            <span className="font-mono text-[10px] text-zinc-400">
+                                              {String(
+                                                note.seriesOrder || 1
+                                              ).padStart(2, "0")}
+                                            </span>
+                                            <span className="truncate">
+                                              {note.title}
+                                            </span>
+                                          </Link>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Standalone Clustered Notes */}
+                  {standaloneClusters.map(([clusterName, items]) => {
+                    const cKey = `cluster-${clusterName}`;
+                    const collapsed = Boolean(collapsedGroups[cKey]);
                     return (
                       <div key={clusterName}>
                         <button
                           type="button"
-                          onClick={() => toggleCluster(clusterName)}
+                          onClick={() => toggleGroup(cKey)}
                           className="mb-1 flex w-full items-center justify-between rounded-md px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 transition-colors hover:text-zinc-700 dark:hover:text-zinc-200"
                         >
                           <span className="flex items-center gap-1">
@@ -267,7 +373,9 @@ export function NoteWorkspace({
                                     }`}
                                   >
                                     <FileText className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                                    <span className="truncate">{note.title}</span>
+                                    <span className="truncate">
+                                      {note.title}
+                                    </span>
                                   </Link>
                                 </li>
                               );
@@ -283,7 +391,7 @@ export function NoteWorkspace({
           </aside>
         )}
 
-        {/* Center Reading Column (comfortable ~700px max width) */}
+        {/* Center Reading Column */}
         <div className="min-w-0 flex-1 py-8 sm:py-10">
           <div className="mx-auto max-w-[700px]">
             {!sidebarOpen && (
@@ -307,7 +415,7 @@ export function NoteWorkspace({
           <LocalGraph currentTitle={currentTitle} neighbors={neighbors} />
 
           {headings.length >= 2 && (
-            <div className="pl-3.5 border-l border-zinc-200/90 dark:border-zinc-800/90">
+            <div className="border-l border-zinc-200/90 pl-3.5 dark:border-zinc-800/90">
               <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 <List className="h-3.5 w-3.5" />
                 <span>目录大纲</span>

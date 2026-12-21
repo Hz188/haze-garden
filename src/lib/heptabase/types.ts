@@ -16,6 +16,21 @@ export interface PMDoc {
   content?: PMNode[];
 }
 
+export interface RawWhiteboard {
+  id: string;
+  name?: string;
+  createdTime?: string;
+  lastEditedTime?: string;
+}
+
+export interface RawWhiteboardInstance {
+  id: string;
+  whiteboardId?: string;
+  containerId?: string;
+  x?: number;
+  y?: number;
+}
+
 export interface RawCard {
   id: string;
   title: string;
@@ -43,6 +58,8 @@ export interface RawSection {
   title?: string;
   color?: string;
   whiteboardId?: string;
+  x?: number;
+  y?: number;
 }
 
 export interface RawSectionObjectRelation {
@@ -83,7 +100,9 @@ export interface RawMentionInfo {
 
 export interface RawWhiteboardResponse {
   version?: number;
-  whiteboards?: { id: string; name?: string }[];
+  rootWhiteboardId?: string;
+  whiteboards?: RawWhiteboard[];
+  whiteboardInstances?: RawWhiteboardInstance[];
   cards?: RawCard[];
   cardInstances?: RawCardInstance[];
   sections?: RawSection[];
@@ -119,10 +138,31 @@ export interface GardenCard {
   readingMinutes: number;
   headings: CardHeading[];
   section: { id: string; title: string } | null;
+  seriesId: string | null;
+  seriesTitle: string | null;
+  seriesModuleTitle: string | null;
+  seriesOrder: number | null;
   cluster: string;
   tags: string[];
   outboundLinks: string[];
   backlinks: BacklinkItem[];
+}
+
+export interface SeriesChapterGroup {
+  id: string;
+  title: string;
+  cardIds: string[];
+}
+
+export interface SeriesItem {
+  id: string;
+  title: string;
+  description: string;
+  sourceType: "whiteboard" | "section";
+  groups: SeriesChapterGroup[];
+  cardIds: string[];
+  totalWords: number;
+  lastEditedTime: string;
 }
 
 export interface TimelineEvent {
@@ -151,6 +191,7 @@ export interface HeatmapDay {
 
 export interface GardenStats {
   totalCards: number;
+  totalSeries: number;
   totalWords: number;
   totalLinks: number;
   activeDays: number;
@@ -162,6 +203,8 @@ export interface GardenData {
   fetchedAt: string;
   cards: GardenCard[];
   cardsById: Record<string, GardenCard>;
+  series: SeriesItem[];
+  seriesById: Record<string, SeriesItem>;
   sections: { id: string; title: string; count: number }[];
   tags: { name: string; count: number }[];
   mentionMap: Record<string, string>;

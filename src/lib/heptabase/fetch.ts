@@ -8,6 +8,8 @@ import {
   RawFile,
   RawSection,
   RawSectionObjectRelation,
+  RawWhiteboard,
+  RawWhiteboardInstance,
   RawWhiteboardResponse,
 } from "./types";
 
@@ -28,7 +30,8 @@ export function isLiveWhiteboardId(id: string): boolean {
 
 interface LiveWhiteboardApiResponse {
   accessibleObjectMap?: {
-    whiteboard?: Record<string, { id: string; name?: string }>;
+    whiteboard?: Record<string, RawWhiteboard>;
+    whiteboardInstance?: Record<string, RawWhiteboardInstance>;
     card?: Record<string, RawCard>;
     cardInstance?: Record<string, RawCardInstance>;
     section?: Record<string, RawSection>;
@@ -38,80 +41,195 @@ interface LiveWhiteboardApiResponse {
   };
 }
 
-async function fetchLiveWhiteboard(
+async function fetchSingleLiveWhiteboard(
   whiteboardId: string
-): Promise<RawWhiteboardResponse> {
-  const headers = {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-    "Heptabase-Db-Schema-Version": HEPTABASE_SCHEMA_VERSION,
-  };
-
-  const fetchOpts = {
+): Promise<LiveWhiteboardApiResponse> {
+  const res = await fetch(HEPTABASE_LIVE_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "Heptabase-Db-Schema-Version": HEPTABASE_SCHEMA_VERSION,
+    },
+    body: JSON.stringify({
+      whiteboardId,
+      doFetchDataForWhiteboardQuickRender: false,
+      permissionCheckMode: "public",
+    }),
     next: {
       revalidate: siteConfig.revalidateSeconds,
       tags: ["heptabase"],
     },
-  };
+  });
 
-  const [dataRes, metaRes] = await Promise.all([
-    fetch(HEPTABASE_LIVE_ENDPOINT, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        whiteboardId,
-        doFetchDataForWhiteboardQuickRender: false,
-        permissionCheckMode: "public",
-      }),
-      ...fetchOpts,
-    }),
-    fetch(HEPTABASE_OBJECTS_MAP_ENDPOINT, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        objects: [{ objectType: "whiteboard", objectId: whiteboardId }],
-        permissionCheckMode: "public",
-      }),
-      ...fetchOpts,
-    }).catch(() => null),
-  ]);
-
-  if (!dataRes.ok) {
+  if (!res.ok) {
     throw new Error(
-      `Failed to fetch live Heptabase whiteboard (${dataRes.status} ${dataRes.statusText})`
+      `Failed to fetch live Heptabase whiteboard ${whiteboardId} (${res.status} ${res.statusText})`
     );
   }
 
-  const live = (await dataRes.json()) as LiveWhiteboardApiResponse;
-  const map = live.accessibleObjectMap || {};
+  return (await res.json()) as LiveWhiteboardApiResponse;
+}
 
-  let whiteboardName: string | undefined;
-  if (metaRes && metaRes.ok) {
-    try {
-      const meta = (await metaRes.json()) as {
-        objectsMap?: {
-          whiteboard?: Record<string, { id: string; name?: string }>;
-        };
-      };
-      whiteboardName = meta.objectsMap?.whiteboard?.[whiteboardId]?.name;
-    } catch {
-      // ignore optional metadata error
+async function fetchWhiteboardMeta(
+  whiteboardIds: string[]
+): Promise<Record<string, RawWhiteboard>> {
+  if (whiteboardIds.length === 0) return {};
+  try {
+    const res = await fetch(HEPTABASE_OBJECTS_MAP_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "Heptabase-Db-Schema-Version": HEPTABASE_SCHEMA_VERSION,
+      },
+      body: JSON.stringify({
+        objects: whiteboardIds.map((id) => ({
+          objectType: "whiteboard",
+          objectId: id,
+        })),
+        permissionCheckMode: "public",
+      }),
+      next: {
+        revalidate: siteConfig.revalidateSeconds,
+        tags: ["heptabase"],
+      },
+    });
+    if (!res.ok) return {};
+    const json = (await res.json()) as {
+      objectsMap?: { whiteboard?: Record<string, RawWhiteboard> };
+    };
+    return json.objectsMap?.whiteboard || {};
+  } catch {
+    return {};
+  }
+}
+
+async function fetchLiveWhiteboardTree(
+  rootWhiteboardId: string
+): Promise<RawWhiteboardResponse> {
+  const visited = new Set<string>([rootWhiteboardId]);
+
+  const whiteboardsMap = new Map<string, RawWhiteboard>();
+  const whiteboardInstancesMap = new Map<string, RawWhiteboardInstance>();
+  const cardsMap = new Map<string, RawCard>();
+  const cardInstancesMap = new Map<string, RawCardInstance>();
+  const sectionsMap = new Map<string, RawSection>();
+  const sectionRelationsMap = new Map<string, RawSectionObjectRelation>();
+  const connectionsMap = new Map<string, RawConnection>();
+  const filesMap = new Map<string, RawFile>();
+
+  const mergePayload = (
+    payload: LiveWhiteboardApiResponse,
+    sourceWhiteboardId: string
+  ): string[] => {
+    const map = payload.accessibleObjectMap || {};
+    const discoveredChildIds: string[] = [];
+
+    for (const wb of Object.values(map.whiteboard || {})) {
+      if (wb.id) {
+        whiteboardsMap.set(wb.id, wb);
+        if (!visited.has(wb.id)) discoveredChildIds.push(wb.id);
+      }
     }
+
+    for (const inst of Object.values(map.whiteboardInstance || {})) {
+      if (inst.id) {
+        whiteboardInstancesMap.set(inst.id, inst);
+        const childId = inst.whiteboardId;
+        if (childId && childId !== sourceWhiteboardId && !visited.has(childId)) {
+          discoveredChildIds.push(childId);
+        }
+      }
+    }
+
+    for (const c of Object.values(map.card || {})) {
+      if (c.id) cardsMap.set(c.id, c);
+    }
+    for (const ci of Object.values(map.cardInstance || {})) {
+      if (ci.id) {
+        cardInstancesMap.set(ci.id, {
+          ...ci,
+          whiteboardId: ci.whiteboardId || sourceWhiteboardId,
+        });
+      }
+    }
+    for (const s of Object.values(map.section || {})) {
+      if (s.id) {
+        sectionsMap.set(s.id, {
+          ...s,
+          whiteboardId: s.whiteboardId || sourceWhiteboardId,
+        });
+      }
+    }
+    for (const rel of Object.values(map.sectionObjectRelation || {})) {
+      if (rel.sectionId && rel.objectId) {
+        sectionRelationsMap.set(`${rel.sectionId}:${rel.objectId}`, rel);
+      }
+    }
+    for (const conn of Object.values(map.connection || {})) {
+      if (conn.id) connectionsMap.set(conn.id, conn);
+    }
+    for (const f of Object.values(map.file || {})) {
+      if (f.id) filesMap.set(f.id, f);
+    }
+
+    return Array.from(new Set(discoveredChildIds));
+  };
+
+  // Fetch root whiteboard + root metadata in parallel
+  const [rootPayload, rootMeta] = await Promise.all([
+    fetchSingleLiveWhiteboard(rootWhiteboardId),
+    fetchWhiteboardMeta([rootWhiteboardId]),
+  ]);
+
+  for (const wb of Object.values(rootMeta)) {
+    if (wb.id) whiteboardsMap.set(wb.id, wb);
   }
 
-  const whiteboards = Object.values(map.whiteboard || {});
-  if (whiteboards.length === 0 && whiteboardName) {
-    whiteboards.push({ id: whiteboardId, name: whiteboardName });
+  // Recursively fetch nested child whiteboards (max depth 2, max 16 whiteboards for safety)
+  let queue = mergePayload(rootPayload, rootWhiteboardId);
+  let depth = 0;
+
+  while (queue.length > 0 && depth < 2 && visited.size < 16) {
+    const batch = queue.filter((id) => !visited.has(id)).slice(0, 16 - visited.size);
+    if (batch.length === 0) break;
+
+    for (const id of batch) visited.add(id);
+
+    const [childResults, childMetas] = await Promise.all([
+      Promise.allSettled(batch.map((id) => fetchSingleLiveWhiteboard(id))),
+      fetchWhiteboardMeta(batch),
+    ]);
+
+    for (const wb of Object.values(childMetas)) {
+      if (wb.id && !whiteboardsMap.has(wb.id)) {
+        whiteboardsMap.set(wb.id, wb);
+      }
+    }
+
+    const nextQueue: string[] = [];
+    childResults.forEach((result, idx) => {
+      if (result.status === "fulfilled") {
+        const more = mergePayload(result.value, batch[idx]);
+        nextQueue.push(...more);
+      }
+    });
+
+    queue = nextQueue;
+    depth += 1;
   }
 
   return {
-    whiteboards,
-    cards: Object.values(map.card || {}),
-    cardInstances: Object.values(map.cardInstance || {}),
-    sections: Object.values(map.section || {}),
-    sectionObjectRelations: Object.values(map.sectionObjectRelation || {}),
-    connections: Object.values(map.connection || {}),
-    files: Object.values(map.file || {}),
+    rootWhiteboardId,
+    whiteboards: Array.from(whiteboardsMap.values()),
+    whiteboardInstances: Array.from(whiteboardInstancesMap.values()),
+    cards: Array.from(cardsMap.values()),
+    cardInstances: Array.from(cardInstancesMap.values()),
+    sections: Array.from(sectionsMap.values()),
+    sectionObjectRelations: Array.from(sectionRelationsMap.values()),
+    connections: Array.from(connectionsMap.values()),
+    files: Array.from(filesMap.values()),
   };
 }
 
@@ -145,7 +263,7 @@ async function fetchLegacyWhiteboard(
 export async function getGardenData(): Promise<GardenData> {
   const id = siteConfig.whiteboardId.trim();
   const raw = isLiveWhiteboardId(id)
-    ? await fetchLiveWhiteboard(id)
+    ? await fetchLiveWhiteboardTree(id)
     : await fetchLegacyWhiteboard(id);
   return parseWhiteboardData(raw);
 }

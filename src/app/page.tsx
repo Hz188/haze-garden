@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   Activity,
   ArrowRight,
+  BookMarked,
   BookOpen,
   Clock,
   FileText,
@@ -98,6 +99,46 @@ export default async function HomePage() {
           </div>
         ))}
       </section>
+
+      {/* Featured Series strip (auto-shown when whiteboards/sections exist) */}
+      {garden.series.length > 0 && (
+        <section className="mt-10">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              <BookMarked className="h-4 w-4 text-zinc-400" />
+              <span>垂类专栏</span>
+            </h2>
+            <Link
+              href="/series"
+              className="inline-flex items-center gap-1 text-xs text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
+            >
+              <span>全部 {garden.series.length} 个专栏</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {garden.series.slice(0, 3).map((s) => (
+              <Link
+                key={s.id}
+                href={`/series/${s.id}`}
+                className="group rounded-2xl border border-zinc-200/80 bg-white p-4 transition-colors hover:border-zinc-400 dark:border-zinc-800/80 dark:bg-zinc-950 dark:hover:border-zinc-600"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="truncate text-sm font-semibold text-zinc-950 group-hover:underline dark:text-zinc-50">
+                    {s.title}
+                  </h3>
+                  <span className="shrink-0 font-mono text-[11px] text-zinc-400">
+                    {s.cardIds.length} 篇
+                  </span>
+                </div>
+                <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  {s.description}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Main Content Grid: Recent Notes + Sidebar (Timeline & Heatmap) */}
       <div className="mt-12 grid gap-10 lg:grid-cols-12">

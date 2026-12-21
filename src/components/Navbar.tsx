@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   Activity,
+  BookMarked,
   BookOpen,
   Clock,
   Layers,
@@ -23,6 +24,7 @@ interface NavbarProps {
 
 const NAV_ITEMS = [
   { href: "/notes", label: "文章", icon: BookOpen },
+  { href: "/series", label: "专栏", icon: BookMarked },
   { href: "/garden", label: "漫游", icon: Layers },
   { href: "/timeline", label: "时间线", icon: Clock },
   { href: "/activity", label: "热力图", icon: Activity },
