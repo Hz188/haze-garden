@@ -4,10 +4,14 @@ import {
   GardenCard,
   GardenData,
   HeatmapDay,
+  MindMapTreeNode,
   PMDoc,
   PMNode,
   RawCardInstance,
   RawFile,
+  RawMindMapCardNode,
+  RawMindMapNode,
+  RawMindMapTextNode,
   RawSection,
   RawWhiteboard,
   RawWhiteboardResponse,
@@ -33,44 +37,6 @@ function slugifyHeading(text: string, index: number): string {
     .replace(/\s+/g, "-")
     .slice(0, 48);
   return clean ? `${clean}-${index}` : `heading-${index}`;
-}
-
-function extractLeadingNumber(title: string): number | null {
-  const trimmed = title.trim();
-  const numMatch =
-    trimmed.match(/^(\d+)[\s.\-_、:：)]/) ||
-    trimmed.match(/^第\s*(\d+)\s*[章节篇讲课]/) ||
-    trimmed.match(/^(?:part|chapter|ep)\s*(\d+)/i);
-  if (!numMatch) return null;
-  const n = Number(numMatch[1]);
-  return Number.isNaN(n) ? null : n;
-}
-
-function compareByOrderOrLayout(
-  a: { title: string; x?: number; y?: number; createdTime?: string },
-  b: { title: string; x?: number; y?: number; createdTime?: string }
-): number {
-  const na = extractLeadingNumber(a.title);
-  const nb = extractLeadingNumber(b.title);
-  if (na !== null && nb !== null && na !== nb) return na - nb;
-  if (na !== null && nb === null) return -1;
-  if (na === null && nb !== null) return 1;
-
-  if (typeof a.y === "number" && typeof b.y === "number") {
-    const rowA = Math.round(a.y / 260);
-    const rowB = Math.round(b.y / 260);
-    if (rowA !== rowB) return rowA - rowB;
-    if (typeof a.x === "number" && typeof b.x === "number" && a.x !== b.x) {
-      return a.x - b.x;
-    }
-  }
-
-  if (a.createdTime && b.createdTime) {
-    return (
-      new Date(a.createdTime).getTime() - new Date(b.createdTime).getTime()
-    );
-  }
-  return a.title.localeCompare(b.title, "zh-CN");
 }
 
 function extractNodeText(
@@ -138,6 +104,37 @@ export function extractCardLinkFromHref(
     if (id) return id;
   }
   return null;
+}
+
+function findFirstCardIdInDoc(doc: PMDoc | null | undefined): string | null {
+  if (!doc) return null;
+  let found: string | null = null;
+  function walk(node: PMNode) {
+    if (found) return;
+    if (node.type === "card" && typeof node.attrs?.cardId === "string") {
+      found = node.attrs.cardId;
+      return;
+    }
+    if (node.type === "text" && node.marks) {
+      for (const m of node.marks) {
+        if (m.type === "link" && m.attrs) {
+          const cid = extractCardLinkFromHref(
+            m.attrs.href as string | null,
+            m.attrs["data-internal-href"] as string | null
+          );
+          if (cid) {
+            found = cid;
+            return;
+          }
+        }
+      }
+    }
+    for (const c of node.content || []) {
+      walk(c);
+    }
+  }
+  for (const c of doc.content || []) walk(c);
+  return found;
 }
 
 function analyzeDoc(
@@ -281,12 +278,6 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
   }
 
   const cardInstances = raw.cardInstances || [];
-  const instanceById = new Map<string, RawCardInstance>();
-  for (const inst of cardInstances) {
-    if (inst.id) instanceById.set(inst.id, inst);
-  }
-
-  // Map cardInstanceId -> sectionId
   const instanceToSectionId = new Map<string, string>();
   for (const rel of raw.sectionObjectRelations || []) {
     if (rel.objectType === "cardInstance" && rel.sectionId && rel.objectId) {
@@ -294,16 +285,22 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     }
   }
 
-  // Primary section per card (prefer child whiteboard sections if card is in multiple)
+  // Map card -> section (for category filtering) & card -> sub-whiteboard domain name
   const cardToSection = new Map<string, { id: string; title: string }>();
+  const cardToDomain = new Map<string, string>();
   for (const inst of cardInstances) {
+    if (inst.whiteboardId && inst.whiteboardId !== rootWhiteboardId) {
+      const wb = whiteboardsById.get(inst.whiteboardId);
+      if (wb?.name?.trim()) {
+        cardToDomain.set(inst.cardId, wb.name.trim());
+      }
+    }
+
     const secId = instanceToSectionId.get(inst.id);
     if (!secId) continue;
     const sec = sectionById.get(secId);
     if (!sec) continue;
-    const isChildWb =
-      inst.whiteboardId && inst.whiteboardId !== rootWhiteboardId;
-    if (!cardToSection.has(inst.cardId) || isChildWb) {
+    if (!cardToSection.has(inst.cardId)) {
       cardToSection.set(inst.cardId, {
         id: sec.id,
         title: sec.title?.trim() || "未命名分区",
@@ -351,12 +348,16 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
       wordCount,
       readingMinutes,
       headings,
+      whiteboardName: cardToDomain.get(rc.id) || null,
       section: cardToSection.get(rc.id) || null,
       seriesId: null,
       seriesTitle: null,
       seriesModuleTitle: null,
       seriesOrder: null,
-      cluster: cardToSection.get(rc.id)?.title || "未分类",
+      cluster:
+        cardToSection.get(rc.id)?.title ||
+        cardToDomain.get(rc.id) ||
+        "未分类",
       tags,
       outboundLinks,
       backlinks: [],
@@ -366,226 +367,238 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     cardsById[card.id] = card;
   }
 
-  // Build Series (Level 1: Child Whiteboards -> Level 2: Sections inside them;
-  // plus Root Whiteboard Sections as lightweight single-level Series)
+  // =========================================================================
+  // Parse MindMaps -> First-Class Series (专栏)
+  // =========================================================================
+  const textNodeById = new Map<string, RawMindMapTextNode>();
+  for (const tn of raw.mindMapTextNodes || []) {
+    if (tn.id) textNodeById.set(tn.id, tn);
+  }
+  const cardNodeById = new Map<string, RawMindMapCardNode>();
+  for (const cn of raw.mindMapCardNodes || []) {
+    if (cn.id) cardNodeById.set(cn.id, cn);
+  }
+
+  const mmInstanceByMapId = new Map<string, { whiteboardId?: string; lastEditedTime?: string }>();
+  for (const mmi of raw.mindMapInstances || []) {
+    if (mmi.mindMapId) mmInstanceByMapId.set(mmi.mindMapId, mmi);
+  }
+
+  const nodesByMapId = new Map<string, RawMindMapNode[]>();
+  for (const n of raw.mindMapNodes || []) {
+    if (!n.mindMapId) continue;
+    const arr = nodesByMapId.get(n.mindMapId) || [];
+    arr.push(n);
+    nodesByMapId.set(n.mindMapId, arr);
+  }
+
   const series: SeriesItem[] = [];
   const seriesById: Record<string, SeriesItem> = {};
 
-  // Helper to pick a description from an intro/readme card or first card
-  const pickSeriesDescription = (
-    title: string,
-    cardIds: string[]
-  ): string => {
-    const lowerTitle = title.toLowerCase();
-    const introCard = cardIds
-      .map((id) => cardsById[id])
-      .find(
-        (c) =>
-          c &&
-          (c.title.toLowerCase() === lowerTitle ||
-            c.title.toLowerCase() === "readme" ||
-            c.title.includes("导读") ||
-            c.title.includes("简介"))
-      );
-    if (introCard?.excerpt) return introCard.excerpt;
-    const first = cardsById[cardIds[0]];
-    return first?.excerpt || `共收录 ${cardIds.length} 篇系列笔记`;
-  };
+  for (const mm of raw.mindMaps || []) {
+    const rawNodes = nodesByMapId.get(mm.id) || [];
+    if (rawNodes.length === 0) continue;
 
-  // 1) Child Whiteboards as Two-Level Series
-  const childWhiteboardIds = Array.from(whiteboardsById.keys()).filter(
-    (id) => id !== rootWhiteboardId
-  );
+    const nodeMap = new Map<string, RawMindMapNode>();
+    for (const rn of rawNodes) nodeMap.set(rn.id, rn);
 
-  for (const wbId of childWhiteboardIds) {
-    const wb = whiteboardsById.get(wbId);
-    const wbTitle = wb?.name?.trim() || "未命名专栏";
+    const rootRaw = rawNodes.find((n) => !n.parentId) || rawNodes[0];
+    if (!rootRaw) continue;
 
-    const wbInstances = cardInstances.filter(
-      (ci) => ci.whiteboardId === wbId && Boolean(cardsById[ci.cardId])
-    );
-    if (wbInstances.length === 0) continue;
-
-    // Group instances by Section inside this child whiteboard
-    const secBuckets = new Map<string, RawCardInstance[]>();
-    const ungrouped: RawCardInstance[] = [];
-
-    for (const inst of wbInstances) {
-      const secId = instanceToSectionId.get(inst.id);
-      if (secId && sectionById.has(secId)) {
-        const arr = secBuckets.get(secId) || [];
-        arr.push(inst);
-        secBuckets.set(secId, arr);
-      } else {
-        ungrouped.push(inst);
-      }
+    let latestTime = mm.lastEditedTime || mm.createdTime || "";
+    const mmInst = mmInstanceByMapId.get(mm.id);
+    if (mmInst?.lastEditedTime && mmInst.lastEditedTime > latestTime) {
+      latestTime = mmInst.lastEditedTime;
     }
 
-    const groups: SeriesChapterGroup[] = [];
+    const mmWbId = mmInst?.whiteboardId;
+    const mmWbName =
+      mmWbId && mmWbId !== rootWhiteboardId
+        ? whiteboardsById.get(mmWbId)?.name?.trim() || null
+        : null;
 
-    // Sort sections by leading number or spatial coordinates
-    const sortedSections = Array.from(secBuckets.keys())
-      .map((secId) => sectionById.get(secId)!)
-      .sort((a, b) =>
-        compareByOrderOrLayout(
-          { title: a.title || "", x: a.x, y: a.y },
-          { title: b.title || "", x: b.x, y: b.y }
-        )
-      );
+    const visitedNodes = new Set<string>();
+    let nodeCount = 0;
 
-    const seenInSeries = new Set<string>();
-    const pushInstances = (
-      instances: RawCardInstance[],
-      groupId: string,
-      groupTitle: string
-    ) => {
-      const sorted = [...instances].sort((a, b) =>
-        compareByOrderOrLayout(
-          {
-            title: cardsById[a.cardId].title,
-            x: a.x,
-            y: a.y,
-            createdTime: cardsById[a.cardId].createdTime,
-          },
-          {
-            title: cardsById[b.cardId].title,
-            x: b.x,
-            y: b.y,
-            createdTime: cardsById[b.cardId].createdTime,
+    const buildTree = (nodeId: string): MindMapTreeNode | null => {
+      if (visitedNodes.has(nodeId)) return null;
+      const rn = nodeMap.get(nodeId);
+      if (!rn) return null;
+      visitedNodes.add(nodeId);
+      nodeCount += 1;
+
+      if (rn.lastEditedTime && rn.lastEditedTime > latestTime) {
+        latestTime = rn.lastEditedTime;
+      }
+
+      let nodeType: "text" | "card" = "text";
+      let label = "";
+      let cardId: string | null = null;
+      let cardExcerpt: string | undefined;
+
+      if (rn.type === "cardNode") {
+        nodeType = "card";
+        const cn = cardNodeById.get(rn.id);
+        if (cn?.cardId) {
+          const target = cardsById[cn.cardId];
+          if (target) {
+            cardId = target.id;
+            label = target.title;
+            cardExcerpt = target.excerpt;
+          } else {
+            label = mentionMap[cn.cardId] || "未公开卡片";
           }
-        )
-      );
-      const ids: string[] = [];
-      for (const inst of sorted) {
-        if (!seenInSeries.has(inst.cardId)) {
-          seenInSeries.add(inst.cardId);
-          ids.push(inst.cardId);
+        }
+      } else {
+        const tn = textNodeById.get(rn.id);
+        let doc: PMDoc | null = null;
+        if (tn?.content) {
+          if (typeof tn.content === "string") {
+            try {
+              doc = JSON.parse(tn.content) as PMDoc;
+            } catch {
+              doc = null;
+            }
+          } else {
+            doc = tn.content;
+          }
+        }
+        if (doc) {
+          label = extractNodeText(doc, mentionMap).trim();
+          const linkedId = findFirstCardIdInDoc(doc);
+          if (linkedId && cardsById[linkedId]) {
+            cardId = linkedId;
+            cardExcerpt = cardsById[linkedId].excerpt;
+            if (!label) label = cardsById[linkedId].title;
+          }
+        }
+        if (!label) label = "未命名节点";
+      }
+
+      // Preserve exact childNodeIds order; also pick up any orphan children pointing via parentId
+      const orderedChildIds = [...(rn.childNodeIds || [])];
+      for (const candidate of rawNodes) {
+        if (
+          candidate.parentId === rn.id &&
+          !orderedChildIds.includes(candidate.id)
+        ) {
+          orderedChildIds.push(candidate.id);
         }
       }
-      if (ids.length > 0) {
-        groups.push({ id: groupId, title: groupTitle, cardIds: ids });
+
+      const children: MindMapTreeNode[] = [];
+      for (const cid of orderedChildIds) {
+        const childTree = buildTree(cid);
+        if (childTree) children.push(childTree);
+      }
+
+      return {
+        id: rn.id,
+        nodeType,
+        label,
+        cardId,
+        cardExcerpt,
+        edgeColor: rn.edgeColor || null,
+        side: rn.side === "left" ? "left" : "right",
+        children,
+      };
+    };
+
+    const mindMapRoot = buildTree(rootRaw.id);
+    if (!mindMapRoot) continue;
+
+    // Extract ordered chapters (groups from top-level branches + flat cardIds for Prev/Next)
+    const groups: SeriesChapterGroup[] = [];
+    const seenCardIds = new Set<string>();
+    const ungroupedCards: string[] = [];
+
+    const collectCardsDFS = (node: MindMapTreeNode, bucket: string[]) => {
+      if (node.cardId && cardsById[node.cardId] && !seenCardIds.has(node.cardId)) {
+        seenCardIds.add(node.cardId);
+        bucket.push(node.cardId);
+      }
+      for (const ch of node.children) {
+        collectCardsDFS(ch, bucket);
       }
     };
 
-    for (const sec of sortedSections) {
-      pushInstances(
-        secBuckets.get(sec.id) || [],
-        sec.id,
-        sec.title?.trim() || "未命名模块"
-      );
+    if (
+      mindMapRoot.cardId &&
+      cardsById[mindMapRoot.cardId] &&
+      !seenCardIds.has(mindMapRoot.cardId)
+    ) {
+      seenCardIds.add(mindMapRoot.cardId);
+      ungroupedCards.push(mindMapRoot.cardId);
     }
 
-    if (ungrouped.length > 0) {
-      pushInstances(
-        ungrouped,
-        `${wbId}-ungrouped`,
-        groups.length > 0 ? "其他章节" : ""
-      );
+    for (const branch of mindMapRoot.children) {
+      if (branch.children.length > 0) {
+        const bucket: string[] = [];
+        collectCardsDFS(branch, bucket);
+        if (bucket.length > 0) {
+          groups.push({ id: branch.id, title: branch.label, cardIds: bucket });
+        }
+      } else if (
+        branch.cardId &&
+        cardsById[branch.cardId] &&
+        !seenCardIds.has(branch.cardId)
+      ) {
+        seenCardIds.add(branch.cardId);
+        ungroupedCards.push(branch.cardId);
+      }
+    }
+
+    if (ungroupedCards.length > 0) {
+      groups.push({
+        id: `${mm.id}-main`,
+        title: groups.length > 0 ? "其他章节" : "",
+        cardIds: ungroupedCards,
+      });
     }
 
     const allCardIds = groups.flatMap((g) => g.cardIds);
-    if (allCardIds.length === 0) continue;
-
     let totalWords = 0;
-    let latestTime = "";
-    allCardIds.forEach((cardId, idx) => {
-      const c = cardsById[cardId];
+    allCardIds.forEach((cid, idx) => {
+      const c = cardsById[cid];
       if (!c) return;
       totalWords += c.wordCount;
-      if (!latestTime || c.lastEditedTime > latestTime) {
-        latestTime = c.lastEditedTime;
+      if (c.lastEditedTime > latestTime) latestTime = c.lastEditedTime;
+      if (!c.seriesId) {
+        const grp = groups.find((g) => g.cardIds.includes(cid));
+        c.seriesId = mm.id;
+        c.seriesTitle = mindMapRoot.label;
+        c.seriesModuleTitle = grp?.title || null;
+        c.seriesOrder = idx + 1;
       }
-      const grp = groups.find((g) => g.cardIds.includes(cardId));
-      c.seriesId = wbId;
-      c.seriesTitle = wbTitle;
-      c.seriesModuleTitle = grp?.title || null;
-      c.seriesOrder = idx + 1;
-      c.cluster = wbTitle;
     });
 
+    // Build concise summary from branch labels
+    const branchPreview = mindMapRoot.children
+      .map((c) => c.label)
+      .filter(Boolean)
+      .slice(0, 5)
+      .join(" · ");
+
     const item: SeriesItem = {
-      id: wbId,
-      title: wbTitle,
-      description: pickSeriesDescription(wbTitle, allCardIds),
-      sourceType: "whiteboard",
+      id: mm.id,
+      title: mindMapRoot.label,
+      description: branchPreview
+        ? `涵盖 ${branchPreview}${mindMapRoot.children.length > 5 ? " 等主题" : ""}`
+        : `共 ${nodeCount} 个导图节点`,
+      sourceType: "mindmap",
+      whiteboardName: mmWbName,
+      mindMapRoot,
+      nodeCount,
       groups,
       cardIds: allCardIds,
       totalWords,
       lastEditedTime: latestTime || new Date().toISOString(),
     };
+
     series.push(item);
     seriesById[item.id] = item;
   }
 
-  // 2) Root Whiteboard Sections as lightweight single-level Series
-  const rootSections = Array.from(sectionById.values())
-    .filter((s) => !s.whiteboardId || s.whiteboardId === rootWhiteboardId)
-    .sort((a, b) =>
-      compareByOrderOrLayout(
-        { title: a.title || "", x: a.x, y: a.y },
-        { title: b.title || "", x: b.x, y: b.y }
-      )
-    );
-
-  for (const sec of rootSections) {
-    const secTitle = sec.title?.trim() || "未命名专题";
-    const secInstances = cardInstances.filter(
-      (ci) =>
-        instanceToSectionId.get(ci.id) === sec.id &&
-        Boolean(cardsById[ci.cardId]) &&
-        !cardsById[ci.cardId].seriesId
-    );
-    if (secInstances.length === 0) continue;
-
-    const sorted = [...secInstances].sort((a, b) =>
-      compareByOrderOrLayout(
-        {
-          title: cardsById[a.cardId].title,
-          x: a.x,
-          y: a.y,
-          createdTime: cardsById[a.cardId].createdTime,
-        },
-        {
-          title: cardsById[b.cardId].title,
-          x: b.x,
-          y: b.y,
-          createdTime: cardsById[b.cardId].createdTime,
-        }
-      )
-    );
-
-    const cardIds = Array.from(new Set(sorted.map((i) => i.cardId)));
-    let totalWords = 0;
-    let latestTime = "";
-    cardIds.forEach((cardId, idx) => {
-      const c = cardsById[cardId];
-      if (!c) return;
-      totalWords += c.wordCount;
-      if (!latestTime || c.lastEditedTime > latestTime) {
-        latestTime = c.lastEditedTime;
-      }
-      c.seriesId = sec.id;
-      c.seriesTitle = secTitle;
-      c.seriesModuleTitle = null;
-      c.seriesOrder = idx + 1;
-      c.cluster = secTitle;
-    });
-
-    const item: SeriesItem = {
-      id: sec.id,
-      title: secTitle,
-      description: pickSeriesDescription(secTitle, cardIds),
-      sourceType: "section",
-      groups: [{ id: sec.id, title: "", cardIds }],
-      cardIds,
-      totalWords,
-      lastEditedTime: latestTime || new Date().toISOString(),
-    };
-    series.push(item);
-    seriesById[item.id] = item;
-  }
-
-  // Sort series by lastEditedTime descending
   series.sort(
     (a, b) =>
       new Date(b.lastEditedTime).getTime() -
@@ -603,7 +616,6 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     }
   }
 
-  // Sort cards by lastEditedTime descending
   cards.sort(
     (a, b) =>
       new Date(b.lastEditedTime).getTime() -
@@ -636,30 +648,40 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     }
   }
 
-  // Aggregate section counts
+  // Aggregate Section counts (for article categorization) & Sub-whiteboard domains
   const sectionCounts = new Map<
     string,
     { id: string; title: string; count: number }
   >();
+  const domainCounts = new Map<string, number>();
+
   for (const card of cards) {
     if (card.section) {
       const existing = sectionCounts.get(card.section.id);
-      if (existing) {
-        existing.count += 1;
-      } else {
+      if (existing) existing.count += 1;
+      else
         sectionCounts.set(card.section.id, {
           id: card.section.id,
           title: card.section.title,
           count: 1,
         });
-      }
+    }
+    if (card.whiteboardName) {
+      domainCounts.set(
+        card.whiteboardName,
+        (domainCounts.get(card.whiteboardName) || 0) + 1
+      );
     }
   }
+
   const sections = Array.from(sectionCounts.values()).sort(
     (a, b) => b.count - a.count
   );
+  const domains = Array.from(domainCounts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
 
-  // Assign smart fallback clusters for cards not belonging to any Series
+  // Assign clusters for non-series cards (Section > Sub-whiteboard domain > Smart graph cluster)
   const indexTitles = new Set([
     "about",
     "about - english",
@@ -671,12 +693,12 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     "notes",
   ]);
   for (const card of cards) {
-    if (card.seriesTitle) {
-      card.cluster = card.seriesTitle;
-      continue;
-    }
     if (card.section) {
       card.cluster = card.section.title;
+      continue;
+    }
+    if (card.whiteboardName) {
+      card.cluster = card.whiteboardName;
       continue;
     }
     const lowerTitle = card.title.toLowerCase();
@@ -742,7 +764,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
       timestamp: card.createdTime,
       dateKey: createdKey,
       excerpt: card.excerpt,
-      section: card.seriesTitle || card.section?.title || null,
+      section: card.section?.title || card.whiteboardName || null,
     });
     pushHeatmap(createdKey, card, "created", card.createdTime);
 
@@ -755,7 +777,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
         timestamp: card.lastEditedTime,
         dateKey: editedKey,
         excerpt: card.excerpt,
-        section: card.seriesTitle || card.section?.title || null,
+        section: card.section?.title || card.whiteboardName || null,
       });
       pushHeatmap(editedKey, card, "updated", card.lastEditedTime);
     }
@@ -775,6 +797,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     series,
     seriesById,
     sections,
+    domains,
     tags,
     mentionMap,
     filesById,

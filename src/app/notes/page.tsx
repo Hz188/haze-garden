@@ -26,6 +26,7 @@ export default async function NotesPage() {
     readingMinutes: c.readingMinutes,
     backlinkCount: c.backlinks.length,
     section: c.section,
+    whiteboardName: c.whiteboardName,
   }));
 
   return (
@@ -35,11 +36,15 @@ export default async function NotesPage() {
           文章与笔记
         </h1>
         <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-          共 {garden.cards.length} 篇公开卡片，支持按更新时间、创建时间或反向链接数排序。
+          共 {garden.cards.length} 篇公开卡片，支持按白板分区（Section）、子白板空间、更新时间或反向链接数筛选排序。
         </p>
       </header>
 
-      <NotesDirectory cards={items} sections={garden.sections} />
+      <NotesDirectory
+        cards={items}
+        sections={garden.sections}
+        domains={garden.domains}
+      />
     </main>
   );
 }

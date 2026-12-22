@@ -15,31 +15,40 @@ export interface DirectoryCardItem {
   readingMinutes: number;
   backlinkCount: number;
   section: { id: string; title: string } | null;
+  whiteboardName: string | null;
 }
 
 interface NotesDirectoryProps {
   cards: DirectoryCardItem[];
   sections: { id: string; title: string; count: number }[];
+  domains?: { name: string; count: number }[];
 }
 
 type SortKey = "edited" | "created" | "backlinks";
 
-export function NotesDirectory({ cards, sections }: NotesDirectoryProps) {
+export function NotesDirectory({
+  cards,
+  sections,
+  domains = [],
+}: NotesDirectoryProps) {
   const [query, setQuery] = useState("");
-  const [selectedSection, setSelectedSection] = useState<string>("all");
+  const [selectedFilter, setSelectedFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortKey>("edited");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = cards.filter((c) => {
-      if (selectedSection !== "all" && c.section?.id !== selectedSection) {
-        return false;
+      if (selectedFilter.startsWith("sec:")) {
+        if (c.section?.id !== selectedFilter.slice(4)) return false;
+      } else if (selectedFilter.startsWith("wb:")) {
+        if (c.whiteboardName !== selectedFilter.slice(3)) return false;
       }
       if (!q) return true;
       return (
         c.title.toLowerCase().includes(q) ||
         c.excerpt.toLowerCase().includes(q) ||
-        (c.section?.title.toLowerCase().includes(q) ?? false)
+        (c.section?.title.toLowerCase().includes(q) ?? false) ||
+        (c.whiteboardName?.toLowerCase().includes(q) ?? false)
       );
     });
 
@@ -57,7 +66,7 @@ export function NotesDirectory({ cards, sections }: NotesDirectoryProps) {
         new Date(a.lastEditedTime).getTime()
       );
     });
-  }, [cards, query, selectedSection, sortBy]);
+  }, [cards, query, selectedFilter, sortBy]);
 
   return (
     <div className="space-y-6">
@@ -98,32 +107,46 @@ export function NotesDirectory({ cards, sections }: NotesDirectoryProps) {
         </div>
       </div>
 
-      {/* Sections filter (auto-populated from Heptabase Whiteboard Sections) */}
-      {sections.length > 0 && (
+      {/* Sections & Sub-whiteboard domain filters */}
+      {(sections.length > 0 || domains.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setSelectedSection("all")}
+            onClick={() => setSelectedFilter("all")}
             className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              selectedSection === "all"
+              selectedFilter === "all"
                 ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
                 : "border border-zinc-200 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:text-zinc-400"
             }`}
           >
             全部 ({cards.length})
           </button>
-          {sections.map((sec) => (
+          {domains.map((dom) => (
             <button
-              key={sec.id}
+              key={`wb:${dom.name}`}
               type="button"
-              onClick={() => setSelectedSection(sec.id)}
+              onClick={() => setSelectedFilter(`wb:${dom.name}`)}
               className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                selectedSection === sec.id
+                selectedFilter === `wb:${dom.name}`
                   ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
                   : "border border-zinc-200 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:text-zinc-400"
               }`}
             >
-              {sec.title} ({sec.count})
+              {dom.name} ({dom.count})
+            </button>
+          ))}
+          {sections.map((sec) => (
+            <button
+              key={`sec:${sec.id}`}
+              type="button"
+              onClick={() => setSelectedFilter(`sec:${sec.id}`)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                selectedFilter === `sec:${sec.id}`
+                  ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                  : "border border-zinc-200 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:text-zinc-400"
+              }`}
+            >
+              #{sec.title} ({sec.count})
             </button>
           ))}
         </div>
@@ -146,9 +169,14 @@ export function NotesDirectory({ cards, sections }: NotesDirectoryProps) {
                   <h2 className="text-base font-semibold text-zinc-950 transition-colors group-hover:text-zinc-700 dark:text-zinc-50 dark:group-hover:text-zinc-200">
                     {card.title}
                   </h2>
+                  {card.whiteboardName && (
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+                      {card.whiteboardName}
+                    </span>
+                  )}
                   {card.section && (
                     <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-                      {card.section.title}
+                      #{card.section.title}
                     </span>
                   )}
                 </div>

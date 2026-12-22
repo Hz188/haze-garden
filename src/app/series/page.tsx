@@ -1,21 +1,16 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  ArrowRight,
-  BookMarked,
-  FolderKanban,
-  Layers,
-  LayoutGrid,
-} from "lucide-react";
+import { ArrowRight, GitBranch, Layers } from "lucide-react";
 import { getGardenData } from "@/lib/heptabase/fetch";
 import { formatDate } from "@/lib/date";
+import { MindMapViewer } from "@/components/MindMapViewer";
 
 export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "专栏",
-  description: "由 Heptabase 子白板与分区（Section）自动生成的垂类系列专栏。",
+  description: "由 Heptabase 思维导图（MindMap）自动生成的体系化知识专栏。",
 };
 
 export default async function SeriesListPage() {
@@ -25,31 +20,27 @@ export default async function SeriesListPage() {
     <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
       <header className="mb-10">
         <h1 className="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
-          专栏与专题
+          导图专栏
         </h1>
         <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-          在 Heptabase 公开白板中拖入
+          在 Heptabase 公开白板（或子白板）中绘制{" "}
           <span className="font-medium text-zinc-800 dark:text-zinc-200">
-            子白板
-          </span>
-          作为垂类专栏、使用{" "}
-          <span className="font-medium text-zinc-800 dark:text-zinc-200">
-            Section
+            MindMap 思维导图
           </span>{" "}
-          划分二级模块，站点会自动同步为结构化系列小册。
+          并挂载卡片，网站会自动同步为可交互的知识导图与连读专栏。
         </p>
       </header>
 
       {garden.series.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/40 p-10 text-center dark:border-zinc-800 dark:bg-zinc-900/20">
-          <BookMarked className="mx-auto h-8 w-8 text-zinc-400" />
+          <GitBranch className="mx-auto h-8 w-8 text-zinc-400" />
           <h2 className="mt-4 text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            还没有创建专栏
+            还没有思维导图专栏
           </h2>
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-            在你的 Heptabase 公开白板中，将任意<strong>子白板</strong>拖入画布（子白板内可用
-            Section 划分二级章节），或直接在主白板用 <strong>Section</strong>{" "}
-            框住一组系列卡片，大约 1 分钟后这里就会自动出现你的专栏。
+            在你的 Heptabase 公开白板或子白板里新建一棵{" "}
+            <strong>MindMap</strong>，把系列卡片挂到分支上，大约 1
+            分钟后就会自动出现在这里。
           </p>
           <div className="mt-6 flex justify-center gap-2.5">
             <Link
@@ -62,98 +53,71 @@ export default async function SeriesListPage() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          {garden.series.map((s) => {
-            const moduleCount = s.groups.filter((g) => g.title).length;
-            const previewCards = s.cardIds
-              .slice(0, 3)
-              .map((id) => garden.cardsById[id])
-              .filter(Boolean);
-
-            return (
-              <Link
-                key={s.id}
-                href={`/series/${s.id}`}
-                className="group flex flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-6 transition-all hover:border-zinc-400 hover:shadow-xs dark:border-zinc-800/80 dark:bg-zinc-950 dark:hover:border-zinc-600"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
+        <div className="grid gap-6 md:grid-cols-2">
+          {garden.series.map((s) => (
+            <Link
+              key={s.id}
+              href={`/series/${s.id}`}
+              className="group flex flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-5 transition-all hover:border-zinc-400 hover:shadow-xs dark:border-zinc-800/80 dark:bg-zinc-950 dark:hover:border-zinc-600"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-                      {s.sourceType === "whiteboard" ? (
-                        <>
-                          <LayoutGrid className="h-3 w-3" />
-                          <span>白板专栏</span>
-                        </>
-                      ) : (
-                        <>
-                          <FolderKanban className="h-3 w-3" />
-                          <span>分区专题</span>
-                        </>
-                      )}
+                      <GitBranch className="h-3 w-3" />
+                      <span>思维导图</span>
                     </span>
-                    <span className="font-mono text-xs text-zinc-400">
-                      更新于 {formatDate(s.lastEditedTime)}
-                    </span>
-                  </div>
-
-                  <h2 className="mt-3 text-lg font-bold tracking-tight text-zinc-950 group-hover:underline dark:text-zinc-50">
-                    {s.title}
-                  </h2>
-                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                    {s.description}
-                  </p>
-
-                  {/* Top 3 chapters preview */}
-                  {previewCards.length > 0 && (
-                    <ol className="mt-4 space-y-1.5 border-t border-zinc-100 pt-3.5 dark:border-zinc-900">
-                      {previewCards.map((c, idx) => (
-                        <li
-                          key={c.id}
-                          className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400"
-                        >
-                          <span className="font-mono text-[11px] text-zinc-400">
-                            {String(idx + 1).padStart(2, "0")}
-                          </span>
-                          <span className="truncate">{c.title}</span>
-                        </li>
-                      ))}
-                      {s.cardIds.length > 3 && (
-                        <li className="pl-6 text-[11px] text-zinc-400">
-                          还有 {s.cardIds.length - 3} 篇…
-                        </li>
-                      )}
-                    </ol>
-                  )}
-                </div>
-
-                <div className="mt-5 flex items-center justify-between border-t border-zinc-100 pt-3.5 text-xs text-zinc-400 dark:border-zinc-900">
-                  <div className="flex items-center gap-2.5 font-mono">
-                    <span>{s.cardIds.length} 篇</span>
-                    {moduleCount > 0 && (
-                      <>
-                        <span>·</span>
-                        <span>{moduleCount} 个模块</span>
-                      </>
+                    {s.whiteboardName && (
+                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
+                        {s.whiteboardName}
+                      </span>
                     )}
-                    <span>·</span>
-                    <span>{s.totalWords.toLocaleString()} 字</span>
                   </div>
-                  <span className="inline-flex items-center gap-1 font-medium text-zinc-700 transition-transform group-hover:translate-x-0.5 dark:text-zinc-300">
-                    <span>进入专栏</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                  <span className="font-mono text-xs text-zinc-400">
+                    {formatDate(s.lastEditedTime)}
                   </span>
                 </div>
-              </Link>
-            );
-          })}
+
+                <h2 className="mt-3 text-lg font-bold tracking-tight text-zinc-950 group-hover:underline dark:text-zinc-50">
+                  {s.title}
+                </h2>
+                <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  {s.description}
+                </p>
+
+                {/* Live miniature MindMap preview */}
+                <div className="mt-4">
+                  <MindMapViewer root={s.mindMapRoot} compact />
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3.5 text-xs text-zinc-400 dark:border-zinc-900">
+                <div className="flex items-center gap-2.5 font-mono">
+                  <span>{s.nodeCount} 节点</span>
+                  <span>·</span>
+                  <span>{s.cardIds.length} 篇文章</span>
+                  {s.totalWords > 0 && (
+                    <>
+                      <span>·</span>
+                      <span>{s.totalWords.toLocaleString()} 字</span>
+                    </>
+                  )}
+                </div>
+                <span className="inline-flex items-center gap-1 font-medium text-zinc-700 transition-transform group-hover:translate-x-0.5 dark:text-zinc-300">
+                  <span>打开导图</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </div>
+            </Link>
+          ))}
         </div>
       )}
 
-      {/* Subtle footer tip */}
       {garden.series.length > 0 && (
         <div className="mt-10 flex items-center justify-between rounded-xl border border-zinc-200/70 bg-zinc-50/40 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800/70 dark:bg-zinc-900/20 dark:text-zinc-400">
           <span>
-            共 {garden.series.length} 个专栏 · 支持在 Heptabase 白板中随时增删章节，60 秒内自动同步。
+            共 {garden.series.length} 个导图专栏 · 支持在 Heptabase
+            中拖拽调整分支顺序，60 秒内自动同步。
           </span>
           <Link
             href="/garden"

@@ -6,6 +6,11 @@ import {
   RawCardInstance,
   RawConnection,
   RawFile,
+  RawMindMap,
+  RawMindMapCardNode,
+  RawMindMapInstance,
+  RawMindMapNode,
+  RawMindMapTextNode,
   RawSection,
   RawSectionObjectRelation,
   RawWhiteboard,
@@ -66,6 +71,11 @@ interface LiveWhiteboardApiResponse {
     sectionObjectRelation?: Record<string, RawSectionObjectRelation>;
     connection?: Record<string, RawConnection>;
     file?: Record<string, RawFile>;
+    mindMap?: Record<string, RawMindMap>;
+    mindMapInstance?: Record<string, RawMindMapInstance>;
+    mindMapNode?: Record<string, RawMindMapNode>;
+    mindMapTextNode?: Record<string, RawMindMapTextNode>;
+    mindMapCardNode?: Record<string, RawMindMapCardNode>;
   };
 }
 
@@ -148,6 +158,11 @@ async function fetchLiveWhiteboardTree(
   const sectionRelationsMap = new Map<string, RawSectionObjectRelation>();
   const connectionsMap = new Map<string, RawConnection>();
   const filesMap = new Map<string, RawFile>();
+  const mindMapsMap = new Map<string, RawMindMap>();
+  const mindMapInstancesMap = new Map<string, RawMindMapInstance>();
+  const mindMapNodesMap = new Map<string, RawMindMapNode>();
+  const mindMapTextNodesMap = new Map<string, RawMindMapTextNode>();
+  const mindMapCardNodesMap = new Map<string, RawMindMapCardNode>();
 
   const mergePayload = (
     payload: LiveWhiteboardApiResponse,
@@ -202,6 +217,26 @@ async function fetchLiveWhiteboardTree(
     }
     for (const f of Object.values(map.file || {})) {
       if (f.id) filesMap.set(f.id, f);
+    }
+    for (const mm of Object.values(map.mindMap || {})) {
+      if (mm.id) mindMapsMap.set(mm.id, mm);
+    }
+    for (const mmi of Object.values(map.mindMapInstance || {})) {
+      if (mmi.id) {
+        mindMapInstancesMap.set(mmi.id, {
+          ...mmi,
+          whiteboardId: mmi.whiteboardId || sourceWhiteboardId,
+        });
+      }
+    }
+    for (const mmn of Object.values(map.mindMapNode || {})) {
+      if (mmn.id) mindMapNodesMap.set(mmn.id, mmn);
+    }
+    for (const mmtn of Object.values(map.mindMapTextNode || {})) {
+      if (mmtn.id) mindMapTextNodesMap.set(mmtn.id, mmtn);
+    }
+    for (const mmcn of Object.values(map.mindMapCardNode || {})) {
+      if (mmcn.id) mindMapCardNodesMap.set(mmcn.id, mmcn);
     }
 
     return Array.from(new Set(discoveredChildIds));
@@ -264,6 +299,11 @@ async function fetchLiveWhiteboardTree(
     sectionObjectRelations: Array.from(sectionRelationsMap.values()),
     connections: Array.from(connectionsMap.values()),
     files: Array.from(filesMap.values()),
+    mindMaps: Array.from(mindMapsMap.values()),
+    mindMapInstances: Array.from(mindMapInstancesMap.values()),
+    mindMapNodes: Array.from(mindMapNodesMap.values()),
+    mindMapTextNodes: Array.from(mindMapTextNodesMap.values()),
+    mindMapCardNodes: Array.from(mindMapCardNodesMap.values()),
   };
 }
 

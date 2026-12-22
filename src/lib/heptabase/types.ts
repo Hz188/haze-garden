@@ -98,6 +98,48 @@ export interface RawMentionInfo {
   };
 }
 
+export interface RawMindMap {
+  id: string;
+  layout?: string;
+  createdTime?: string;
+  lastEditedTime?: string;
+}
+
+export interface RawMindMapInstance {
+  id: string;
+  whiteboardId?: string;
+  mindMapId: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  lastEditedTime?: string;
+}
+
+export interface RawMindMapNode {
+  id: string;
+  mindMapId: string;
+  parentId?: string | null;
+  childNodeIds?: string[];
+  type: "textNode" | "cardNode" | string;
+  edgeColor?: string | null;
+  side?: string | null;
+  isCollapsed?: boolean;
+  lastEditedTime?: string;
+}
+
+export interface RawMindMapTextNode {
+  id: string;
+  content?: PMDoc | string;
+  lastEditedTime?: string;
+}
+
+export interface RawMindMapCardNode {
+  id: string;
+  cardId: string;
+  lastEditedTime?: string;
+}
+
 export interface RawWhiteboardResponse {
   version?: number;
   rootWhiteboardId?: string;
@@ -109,6 +151,11 @@ export interface RawWhiteboardResponse {
   sectionObjectRelations?: RawSectionObjectRelation[];
   connections?: RawConnection[];
   files?: RawFile[];
+  mindMaps?: RawMindMap[];
+  mindMapInstances?: RawMindMapInstance[];
+  mindMapNodes?: RawMindMapNode[];
+  mindMapTextNodes?: RawMindMapTextNode[];
+  mindMapCardNodes?: RawMindMapCardNode[];
   mentionInfos?: RawMentionInfo[];
   whiteboardSharingMentionInfoContainers?: RawMentionInfo[];
 }
@@ -137,6 +184,7 @@ export interface GardenCard {
   wordCount: number;
   readingMinutes: number;
   headings: CardHeading[];
+  whiteboardName: string | null; // Sub-whiteboard domain name (null if on root whiteboard)
   section: { id: string; title: string } | null;
   seriesId: string | null;
   seriesTitle: string | null;
@@ -146,6 +194,17 @@ export interface GardenCard {
   tags: string[];
   outboundLinks: string[];
   backlinks: BacklinkItem[];
+}
+
+export interface MindMapTreeNode {
+  id: string;
+  nodeType: "text" | "card";
+  label: string;
+  cardId: string | null;
+  cardExcerpt?: string;
+  edgeColor: string | null;
+  side: "left" | "right";
+  children: MindMapTreeNode[];
 }
 
 export interface SeriesChapterGroup {
@@ -158,7 +217,10 @@ export interface SeriesItem {
   id: string;
   title: string;
   description: string;
-  sourceType: "whiteboard" | "section";
+  sourceType: "mindmap";
+  whiteboardName: string | null;
+  mindMapRoot: MindMapTreeNode;
+  nodeCount: number;
   groups: SeriesChapterGroup[];
   cardIds: string[];
   totalWords: number;
@@ -206,6 +268,7 @@ export interface GardenData {
   series: SeriesItem[];
   seriesById: Record<string, SeriesItem>;
   sections: { id: string; title: string; count: number }[];
+  domains: { name: string; count: number }[]; // Sub-whiteboard spaces
   tags: { name: string; count: number }[];
   mentionMap: Record<string, string>;
   filesById: Record<string, RawFile>;
