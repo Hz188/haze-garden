@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { siteConfig } from "@/config/site";
-import { isLiveWhiteboardId } from "@/lib/heptabase/fetch";
+import {
+  getHeptabaseSchemaVersion,
+  isLiveWhiteboardId,
+} from "@/lib/heptabase/fetch";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,11 +24,14 @@ export async function GET(
     let res: Response;
 
     if (isLiveWhiteboardId(siteConfig.whiteboardId) && cardId && UUID_REGEX.test(cardId)) {
+      const schemaVersion = await getHeptabaseSchemaVersion(
+        siteConfig.whiteboardId
+      );
       res = await fetch("https://api.heptabase.com/v1/file", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Heptabase-Db-Schema-Version": "145",
+          "Heptabase-Db-Schema-Version": schemaVersion,
         },
         body: JSON.stringify({
           token: "",

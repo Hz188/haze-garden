@@ -19,7 +19,35 @@ const HEPTABASE_LIVE_ENDPOINT =
   "https://api.heptabase.com/v1/collaboration/getAllDataForWhiteboard";
 const HEPTABASE_OBJECTS_MAP_ENDPOINT =
   "https://api.heptabase.com/v1/getObjectsMapV2";
-const HEPTABASE_SCHEMA_VERSION = "145";
+const HEPTABASE_PUBLIC_SETTINGS_ENDPOINT =
+  "https://api.heptabase.com/v1/collaboration/getWhiteboardPublicSettings";
+const FALLBACK_SCHEMA_VERSION = "147";
+
+export async function getHeptabaseSchemaVersion(
+  whiteboardId: string
+): Promise<string> {
+  try {
+    const res = await fetch(HEPTABASE_PUBLIC_SETTINGS_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ whiteboardId }),
+      next: {
+        revalidate: 300,
+        tags: ["heptabase"],
+      },
+    });
+    if (!res.ok) return FALLBACK_SCHEMA_VERSION;
+    const data = (await res.json()) as { dbSchemaVersion?: number };
+    return data.dbSchemaVersion
+      ? String(data.dbSchemaVersion)
+      : FALLBACK_SCHEMA_VERSION;
+  } catch {
+    return FALLBACK_SCHEMA_VERSION;
+  }
+}
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,14 +70,15 @@ interface LiveWhiteboardApiResponse {
 }
 
 async function fetchSingleLiveWhiteboard(
-  whiteboardId: string
+  whiteboardId: string,
+  schemaVersion: string
 ): Promise<LiveWhiteboardApiResponse> {
   const res = await fetch(HEPTABASE_LIVE_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      "Heptabase-Db-Schema-Version": HEPTABASE_SCHEMA_VERSION,
+      "Heptabase-Db-Schema-Version": schemaVersion,
     },
     body: JSON.stringify({
       whiteboardId,
@@ -72,7 +101,8 @@ async function fetchSingleLiveWhiteboard(
 }
 
 async function fetchWhiteboardMeta(
-  whiteboardIds: string[]
+  whiteboardIds: string[],
+  schemaVersion: string
 ): Promise<Record<string, RawWhiteboard>> {
   if (whiteboardIds.length === 0) return {};
   try {
@@ -81,7 +111,7 @@ async function fetchWhiteboardMeta(
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
-        "Heptabase-Db-Schema-Version": HEPTABASE_SCHEMA_VERSION,
+        "Heptabase-Db-Schema-Version": schemaVersion,
       },
       body: JSON.stringify({
         objects: whiteboardIds.map((id) => ({
@@ -177,10 +207,12 @@ async function fetchLiveWhiteboardTree(
     return Array.from(new Set(discoveredChildIds));
   };
 
+  const schemaVersion = await getHeptabaseSchemaVersion(rootWhiteboardId);
+
   // Fetch root whiteboard + root metadata in parallel
   const [rootPayload, rootMeta] = await Promise.all([
-    fetchSingleLiveWhiteboard(rootWhiteboardId),
-    fetchWhiteboardMeta([rootWhiteboardId]),
+    fetchSingleLiveWhiteboard(rootWhiteboardId, schemaVersion),
+    fetchWhiteboardMeta([rootWhiteboardId], schemaVersion),
   ]);
 
   for (const wb of Object.values(rootMeta)) {
@@ -198,8 +230,10 @@ async function fetchLiveWhiteboardTree(
     for (const id of batch) visited.add(id);
 
     const [childResults, childMetas] = await Promise.all([
-      Promise.allSettled(batch.map((id) => fetchSingleLiveWhiteboard(id))),
-      fetchWhiteboardMeta(batch),
+      Promise.allSettled(
+        batch.map((id) => fetchSingleLiveWhiteboard(id, schemaVersion))
+      ),
+      fetchWhiteboardMeta(batch, schemaVersion),
     ]);
 
     for (const wb of Object.values(childMetas)) {

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { CardHeading, PMDoc, PMMark, PMNode } from "@/lib/heptabase/types";
 import { extractCardLinkFromHref } from "@/lib/heptabase/parser";
+import { RawSketchStroke, SketchBlock } from "./SketchBlock";
 
 export interface CardPreviewMeta {
   id: string;
@@ -784,6 +785,15 @@ export function HeptabaseRenderer({
               dangerouslySetInnerHTML={{ __html: renderMath(latex, true) }}
             />
           );
+        }
+
+        case "sketch": {
+          const h =
+            typeof node.attrs?.height === "number" ? node.attrs.height : 240;
+          const strokes = Array.isArray(node.attrs?.strokes)
+            ? (node.attrs.strokes as RawSketchStroke[])
+            : [];
+          return <SketchBlock key={key} height={h} strokes={strokes} />;
         }
 
         default: {
