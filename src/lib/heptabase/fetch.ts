@@ -148,10 +148,7 @@ async function fetchWhiteboardMeta(
 async function fetchLiveWhiteboardTree(
   rootWhiteboardId: string
 ): Promise<RawWhiteboardResponse> {
-  const visited = new Set<string>([rootWhiteboardId]);
-
   const whiteboardsMap = new Map<string, RawWhiteboard>();
-  const whiteboardInstancesMap = new Map<string, RawWhiteboardInstance>();
   const cardsMap = new Map<string, RawCard>();
   const cardInstancesMap = new Map<string, RawCardInstance>();
   const sectionsMap = new Map<string, RawSection>();
@@ -167,25 +164,11 @@ async function fetchLiveWhiteboardTree(
   const mergePayload = (
     payload: LiveWhiteboardApiResponse,
     sourceWhiteboardId: string
-  ): string[] => {
+  ) => {
     const map = payload.accessibleObjectMap || {};
-    const discoveredChildIds: string[] = [];
 
     for (const wb of Object.values(map.whiteboard || {})) {
-      if (wb.id) {
-        whiteboardsMap.set(wb.id, wb);
-        if (!visited.has(wb.id)) discoveredChildIds.push(wb.id);
-      }
-    }
-
-    for (const inst of Object.values(map.whiteboardInstance || {})) {
-      if (inst.id) {
-        whiteboardInstancesMap.set(inst.id, inst);
-        const childId = inst.whiteboardId;
-        if (childId && childId !== sourceWhiteboardId && !visited.has(childId)) {
-          discoveredChildIds.push(childId);
-        }
-      }
+      if (wb.id) whiteboardsMap.set(wb.id, wb);
     }
 
     for (const c of Object.values(map.card || {})) {
@@ -238,8 +221,6 @@ async function fetchLiveWhiteboardTree(
     for (const mmcn of Object.values(map.mindMapCardNode || {})) {
       if (mmcn.id) mindMapCardNodesMap.set(mmcn.id, mmcn);
     }
-
-    return Array.from(new Set(discoveredChildIds));
   };
 
   const schemaVersion = await getHeptabaseSchemaVersion(rootWhiteboardId);
@@ -254,45 +235,11 @@ async function fetchLiveWhiteboardTree(
     if (wb.id) whiteboardsMap.set(wb.id, wb);
   }
 
-  // Recursively fetch nested child whiteboards (max depth 2, max 16 whiteboards for safety)
-  let queue = mergePayload(rootPayload, rootWhiteboardId);
-  let depth = 0;
-
-  while (queue.length > 0 && depth < 2 && visited.size < 16) {
-    const batch = queue.filter((id) => !visited.has(id)).slice(0, 16 - visited.size);
-    if (batch.length === 0) break;
-
-    for (const id of batch) visited.add(id);
-
-    const [childResults, childMetas] = await Promise.all([
-      Promise.allSettled(
-        batch.map((id) => fetchSingleLiveWhiteboard(id, schemaVersion))
-      ),
-      fetchWhiteboardMeta(batch, schemaVersion),
-    ]);
-
-    for (const wb of Object.values(childMetas)) {
-      if (wb.id && !whiteboardsMap.has(wb.id)) {
-        whiteboardsMap.set(wb.id, wb);
-      }
-    }
-
-    const nextQueue: string[] = [];
-    childResults.forEach((result, idx) => {
-      if (result.status === "fulfilled") {
-        const more = mergePayload(result.value, batch[idx]);
-        nextQueue.push(...more);
-      }
-    });
-
-    queue = nextQueue;
-    depth += 1;
-  }
+  mergePayload(rootPayload, rootWhiteboardId);
 
   return {
     rootWhiteboardId,
     whiteboards: Array.from(whiteboardsMap.values()),
-    whiteboardInstances: Array.from(whiteboardInstancesMap.values()),
     cards: Array.from(cardsMap.values()),
     cardInstances: Array.from(cardInstancesMap.values()),
     sections: Array.from(sectionsMap.values()),

@@ -7,12 +7,10 @@ import {
   MindMapTreeNode,
   PMDoc,
   PMNode,
-  RawCardInstance,
   RawFile,
   RawMindMapCardNode,
   RawMindMapNode,
   RawMindMapTextNode,
-  RawSection,
   RawWhiteboard,
   RawWhiteboardResponse,
   SeriesChapterGroup,
@@ -215,18 +213,6 @@ function analyzeDoc(
   };
 }
 
-function extractHashtags(text: string): string[] {
-  const matches = text.match(/(?:^|\s)#([\p{L}\p{N}_-]{2,24})/gu);
-  if (!matches) return [];
-  const set = new Set<string>();
-  for (const m of matches) {
-    const tag = m.trim().slice(1);
-    if (/^[0-9a-fA-F]{3,6}$/.test(tag)) continue;
-    set.add(tag);
-  }
-  return Array.from(set);
-}
-
 export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
   const rootWhiteboardId =
     raw.rootWhiteboardId || raw.whiteboards?.[0]?.id || "";
@@ -271,40 +257,34 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     if (f.id) filesById[f.id] = f;
   }
 
-  // Index sections & cardInstances
-  const sectionById = new Map<string, RawSection>();
+  // Identify cards inside the "核心索引" section
+  const coreIndexSectionIds = new Set<string>();
   for (const s of raw.sections || []) {
-    if (s.id) sectionById.set(s.id, s);
+    if (s.id && s.title?.trim() === "核心索引") {
+      coreIndexSectionIds.add(s.id);
+    }
   }
 
-  const cardInstances = raw.cardInstances || [];
-  const instanceToSectionId = new Map<string, string>();
+  const coreIndexInstanceIds = new Set<string>();
   for (const rel of raw.sectionObjectRelations || []) {
-    if (rel.objectType === "cardInstance" && rel.sectionId && rel.objectId) {
-      instanceToSectionId.set(rel.objectId, rel.sectionId);
+    if (
+      rel.objectType === "cardInstance" &&
+      rel.sectionId &&
+      rel.objectId &&
+      coreIndexSectionIds.has(rel.sectionId)
+    ) {
+      coreIndexInstanceIds.add(rel.objectId);
     }
   }
 
-  // Map card -> section (for category filtering) & card -> sub-whiteboard domain name
-  const cardToSection = new Map<string, { id: string; title: string }>();
-  const cardToDomain = new Map<string, string>();
-  for (const inst of cardInstances) {
-    if (inst.whiteboardId && inst.whiteboardId !== rootWhiteboardId) {
-      const wb = whiteboardsById.get(inst.whiteboardId);
-      if (wb?.name?.trim()) {
-        cardToDomain.set(inst.cardId, wb.name.trim());
+  const coreIndexXMap = new Map<string, number>();
+  for (const inst of raw.cardInstances || []) {
+    if (coreIndexInstanceIds.has(inst.id)) {
+      const prevX = coreIndexXMap.get(inst.cardId);
+      const x = inst.x ?? 0;
+      if (prevX === undefined || x < prevX) {
+        coreIndexXMap.set(inst.cardId, x);
       }
-    }
-
-    const secId = instanceToSectionId.get(inst.id);
-    if (!secId) continue;
-    const sec = sectionById.get(secId);
-    if (!sec) continue;
-    if (!cardToSection.has(inst.cardId)) {
-      cardToSection.set(inst.cardId, {
-        id: sec.id,
-        title: sec.title?.trim() || "未命名分区",
-      });
     }
   }
 
@@ -335,7 +315,7 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     );
     const wordCount = countWords(plainText);
     const readingMinutes = Math.max(1, Math.ceil(wordCount / 300));
-    const tags = extractHashtags(plainText);
+    const isCoreIndex = coreIndexXMap.has(rc.id);
 
     const card: GardenCard = {
       id: rc.id,
@@ -348,17 +328,12 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
       wordCount,
       readingMinutes,
       headings,
-      whiteboardName: cardToDomain.get(rc.id) || null,
-      section: cardToSection.get(rc.id) || null,
+      isCoreIndex,
       seriesId: null,
       seriesTitle: null,
       seriesModuleTitle: null,
       seriesOrder: null,
-      cluster:
-        cardToSection.get(rc.id)?.title ||
-        cardToDomain.get(rc.id) ||
-        "未分类",
-      tags,
+      cluster: isCoreIndex ? "核心索引" : "独立随笔",
       outboundLinks,
       backlinks: [],
     };
@@ -410,12 +385,6 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     if (mmInst?.lastEditedTime && mmInst.lastEditedTime > latestTime) {
       latestTime = mmInst.lastEditedTime;
     }
-
-    const mmWbId = mmInst?.whiteboardId;
-    const mmWbName =
-      mmWbId && mmWbId !== rootWhiteboardId
-        ? whiteboardsById.get(mmWbId)?.name?.trim() || null
-        : null;
 
     const visitedNodes = new Set<string>();
     let nodeCount = 0;
@@ -586,7 +555,6 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
         ? `涵盖 ${branchPreview}${mindMapRoot.children.length > 5 ? " 等主题" : ""}`
         : `共 ${nodeCount} 个导图节点`,
       sourceType: "mindmap",
-      whiteboardName: mmWbName,
       mindMapRoot,
       nodeCount,
       groups,
@@ -648,82 +616,29 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     }
   }
 
-  // Aggregate Section counts (for article categorization) & Sub-whiteboard domains
-  const sectionCounts = new Map<
-    string,
-    { id: string; title: string; count: number }
-  >();
-  const domainCounts = new Map<string, number>();
-
+  // Assign clusters for non-series cards (Core Index section > Smart graph cluster)
   for (const card of cards) {
-    if (card.section) {
-      const existing = sectionCounts.get(card.section.id);
-      if (existing) existing.count += 1;
-      else
-        sectionCounts.set(card.section.id, {
-          id: card.section.id,
-          title: card.section.title,
-          count: 1,
-        });
-    }
-    if (card.whiteboardName) {
-      domainCounts.set(
-        card.whiteboardName,
-        (domainCounts.get(card.whiteboardName) || 0) + 1
-      );
-    }
-  }
-
-  const sections = Array.from(sectionCounts.values()).sort(
-    (a, b) => b.count - a.count
-  );
-  const domains = Array.from(domainCounts.entries())
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count);
-
-  // Assign clusters for non-series cards (Section > Sub-whiteboard domain > Smart graph cluster)
-  const indexTitles = new Set([
-    "about",
-    "about - english",
-    "blogs",
-    "blog",
-    "projects",
-    "project",
-    "links",
-    "notes",
-  ]);
-  for (const card of cards) {
-    if (card.section) {
-      card.cluster = card.section.title;
+    if (card.isCoreIndex) {
+      card.cluster = "核心索引";
       continue;
     }
-    if (card.whiteboardName) {
-      card.cluster = card.whiteboardName;
-      continue;
-    }
-    const lowerTitle = card.title.toLowerCase();
     const publicOutbound = card.outboundLinks.filter((id) =>
       Boolean(cardsById[id])
     );
-    if (indexTitles.has(lowerTitle) || publicOutbound.length >= 2) {
-      card.cluster = "核心索引";
-    } else if (publicOutbound.length > 0 || card.backlinks.length > 0) {
+    if (publicOutbound.length > 0 || card.backlinks.length > 0) {
       card.cluster = "关联笔记";
     } else {
       card.cluster = "独立随笔";
     }
   }
 
-  // Aggregate hashtags
-  const tagCounts = new Map<string, number>();
-  for (const card of cards) {
-    for (const tag of card.tags) {
-      tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
-    }
-  }
-  const tags = Array.from(tagCounts.entries())
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count);
+  const coreIndexCards = cards
+    .filter((c) => c.isCoreIndex)
+    .sort(
+      (a, b) =>
+        (coreIndexXMap.get(a.id) ?? 0) - (coreIndexXMap.get(b.id) ?? 0)
+    )
+    .map((c) => ({ id: c.id, title: c.title }));
 
   // Build Timeline & Heatmap
   const timeline: TimelineEvent[] = [];
@@ -764,7 +679,6 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
       timestamp: card.createdTime,
       dateKey: createdKey,
       excerpt: card.excerpt,
-      section: card.section?.title || card.whiteboardName || null,
     });
     pushHeatmap(createdKey, card, "created", card.createdTime);
 
@@ -777,7 +691,6 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
         timestamp: card.lastEditedTime,
         dateKey: editedKey,
         excerpt: card.excerpt,
-        section: card.section?.title || card.whiteboardName || null,
       });
       pushHeatmap(editedKey, card, "updated", card.lastEditedTime);
     }
@@ -794,11 +707,9 @@ export function parseWhiteboardData(raw: RawWhiteboardResponse): GardenData {
     fetchedAt: new Date().toISOString(),
     cards,
     cardsById,
+    coreIndexCards,
     series,
     seriesById,
-    sections,
-    domains,
-    tags,
     mentionMap,
     filesById,
     timeline,

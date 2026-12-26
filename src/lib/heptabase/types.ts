@@ -184,14 +184,12 @@ export interface GardenCard {
   wordCount: number;
   readingMinutes: number;
   headings: CardHeading[];
-  whiteboardName: string | null; // Sub-whiteboard domain name (null if on root whiteboard)
-  section: { id: string; title: string } | null;
+  isCoreIndex: boolean;
   seriesId: string | null;
   seriesTitle: string | null;
   seriesModuleTitle: string | null;
   seriesOrder: number | null;
   cluster: string;
-  tags: string[];
   outboundLinks: string[];
   backlinks: BacklinkItem[];
 }
@@ -218,7 +216,6 @@ export interface SeriesItem {
   title: string;
   description: string;
   sourceType: "mindmap";
-  whiteboardName: string | null;
   mindMapRoot: MindMapTreeNode;
   nodeCount: number;
   groups: SeriesChapterGroup[];
@@ -235,7 +232,6 @@ export interface TimelineEvent {
   timestamp: string;
   dateKey: string; // YYYY-MM-DD
   excerpt: string;
-  section: string | null;
 }
 
 export interface HeatmapCardRef {
@@ -265,11 +261,9 @@ export interface GardenData {
   fetchedAt: string;
   cards: GardenCard[];
   cardsById: Record<string, GardenCard>;
+  coreIndexCards: { id: string; title: string }[];
   series: SeriesItem[];
   seriesById: Record<string, SeriesItem>;
-  sections: { id: string; title: string; count: number }[];
-  domains: { name: string; count: number }[]; // Sub-whiteboard spaces
-  tags: { name: string; count: number }[];
   mentionMap: Record<string, string>;
   filesById: Record<string, RawFile>;
   timeline: TimelineEvent[];
