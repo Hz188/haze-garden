@@ -100,7 +100,7 @@ export function StackedGarden({
   };
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-zinc-50/70 dark:bg-zinc-950">
+    <div className="flex h-[calc(100svh-6.25rem)] flex-col bg-zinc-50/70 dark:bg-zinc-950 md:h-[calc(100svh-3.5625rem)]">
       {/* Compact stack breadcrumb bar */}
       <div className="flex items-center justify-between border-b border-zinc-200/80 bg-white/90 px-4 py-2 text-xs dark:border-zinc-800/80 dark:bg-zinc-950/90">
         <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -122,7 +122,7 @@ export function StackedGarden({
                       inline: "center",
                     });
                   }}
-                  className="shrink-0 rounded-md px-2 py-0.5 font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="shrink-0 rounded-md px-2 py-0.5 font-medium text-zinc-700 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-zinc-100 active:scale-[0.97] dark:text-zinc-300 dark:hover:bg-zinc-900"
                 >
                   {card.title}
                 </button>
@@ -156,9 +156,9 @@ export function StackedGarden({
               {/* Pane header */}
               <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-6 py-3 dark:border-zinc-900">
                 <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-400">
-                  <span className="font-mono">#{idx + 1}</span>
+                  <span className="font-mono tabular-nums">#{idx + 1}</span>
                   <span>·</span>
-                  <span className="truncate font-mono">
+                  <span className="truncate font-mono tabular-nums">
                     更新于 {formatDate(card.lastEditedTime)}
                   </span>
                 </div>
@@ -166,7 +166,7 @@ export function StackedGarden({
                   <Link
                     href={`/notes/${card.id}`}
                     title="切换到专注博客阅读模式"
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-500 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-zinc-100 hover:text-zinc-900 active:scale-[0.97] dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
                     <span>专注阅读</span>
@@ -175,7 +175,7 @@ export function StackedGarden({
                     <button
                       type="button"
                       onClick={() => closePane(idx)}
-                      className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                      className="rounded-md p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-zinc-100 hover:text-zinc-900 active:scale-[0.94] dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
                       aria-label="关闭此卡片"
                     >
                       <X className="h-4 w-4" />
@@ -218,7 +218,7 @@ export function StackedGarden({
                           key={bl.id}
                           type="button"
                           onClick={() => openCardFromPane(idx, bl.id)}
-                          className="group flex w-full items-start justify-between gap-2 rounded-xl border border-zinc-200/70 bg-zinc-50/50 p-3 text-left transition-colors hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-800/70 dark:bg-zinc-900/30 dark:hover:border-zinc-600"
+                          className="group flex w-full items-start justify-between gap-2 rounded-xl border border-zinc-200/70 bg-zinc-50/50 p-3 text-left transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.99] dark:border-zinc-800/70 dark:bg-zinc-900/30 dark:hover:border-zinc-600"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
@@ -230,7 +230,7 @@ export function StackedGarden({
                               </p>
                             )}
                           </div>
-                          <ArrowUpRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                          <ArrowUpRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-150 ease-[var(--ease-out)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                         </button>
                       ))}
                     </div>
