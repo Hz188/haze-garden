@@ -15,3 +15,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Project Charter (haze-garden)
+
+- **Stack**: Next.js (App Router, TypeScript, Tailwind CSS v4), syncing live from the user's public Heptabase whiteboard (`src/lib/heptabase/`).
+- **Key directories**:
+  - `src/app/`: routes (`/`, `/notes`, `/garden`, `/timeline`, `/activity`, `/series`, `/about`, `/feed.xml`)
+  - `src/components/`: UI & Heptabase renderers (`HeptabaseRenderer.tsx`, `StackedGarden.tsx`, `MindMapViewer.tsx`, `ActivityHeatmap.tsx`, `CommandSearch.tsx`, `Navbar.tsx`)
+  - `src/lib/heptabase/`: public whiteboard fetch, AST parser, types
+  - `.agents/skills/`: Emil Kowalski UI/design-engineering & animation skills (load on demand when polishing UI, layout shift, motion, or visual taste)
+- **Verification before finishing any change**:
+  - Run `npm run lint && npm run build` and confirm zero errors.
+  - For visual/UI changes, capture desktop (1440px) and mobile viewports and inspect before presenting.
+- **Safety**: Never publish private Heptabase notes, credentials, or `.env*` secrets into the repository.
