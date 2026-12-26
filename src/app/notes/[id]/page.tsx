@@ -72,16 +72,17 @@ export default async function NoteDetailPage({
       excerpt: c.excerpt,
       lastEditedTime: c.lastEditedTime,
     };
-    allNotes.push({
-      id: c.id,
-      title: c.title,
-      cluster: c.cluster,
-      seriesId: c.seriesId,
-      seriesOrder: c.seriesOrder,
-      tags: c.tags,
-      lastEditedTime: c.lastEditedTime,
-      backlinkCount: c.backlinks.length,
-    });
+    if (!c.isCoreIndex) {
+      allNotes.push({
+        id: c.id,
+        title: c.title,
+        cluster: c.cluster,
+        seriesId: c.seriesId,
+        seriesOrder: c.seriesOrder,
+        lastEditedTime: c.lastEditedTime,
+        backlinkCount: c.backlinks.length,
+      });
+    }
   }
 
   // Series context (Prev / Next chapter navigation)
@@ -132,7 +133,6 @@ export default async function NoteDetailPage({
       currentTitle={card.title}
       allNotes={allNotes}
       allSeries={garden.series}
-      allTags={garden.tags}
       headings={card.headings}
       neighbors={neighbors}
     >
@@ -202,14 +202,6 @@ export default async function NoteDetailPage({
                 {card.cluster}
               </span>
             )}
-            {card.tags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-block rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400"
-              >
-                #{tag}
-              </span>
-            ))}
           </div>
 
           <h1 className="text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">

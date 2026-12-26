@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -18,8 +18,14 @@ import {
 import { siteConfig } from "@/config/site";
 import { CommandSearch, SearchableCard } from "./CommandSearch";
 
+interface CoreIndexNavItem {
+  id: string;
+  title: string;
+}
+
 interface NavbarProps {
   searchCards: SearchableCard[];
+  coreIndexCards?: CoreIndexNavItem[];
 }
 
 const NAV_ITEMS = [
@@ -31,14 +37,9 @@ const NAV_ITEMS = [
   { href: "/about", label: "关于", icon: User },
 ];
 
-export function Navbar({ searchCards }: NavbarProps) {
+export function Navbar({ searchCards, coreIndexCards = [] }: NavbarProps) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/80 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/80">
@@ -46,7 +47,7 @@ export function Navbar({ searchCards }: NavbarProps) {
         <div className="flex items-center gap-6">
           <Link
             href="/"
-            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-zinc-950 transition-opacity hover:opacity-80 dark:text-zinc-50"
+            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-zinc-950 transition-[opacity,transform] duration-150 ease-[var(--ease-out)] hover:opacity-80 active:scale-[0.97] dark:text-zinc-50"
           >
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950">
               <Sparkles className="h-3.5 w-3.5" />
@@ -64,7 +65,7 @@ export function Navbar({ searchCards }: NavbarProps) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
                     active
                       ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-900 dark:text-zinc-50"
                       : "text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900/70 dark:hover:text-zinc-100"
@@ -75,6 +76,31 @@ export function Navbar({ searchCards }: NavbarProps) {
                 </Link>
               );
             })}
+            {coreIndexCards.length > 0 && (
+              <>
+                <span
+                  className="mx-1 h-3.5 w-px bg-zinc-200 dark:bg-zinc-800"
+                  aria-hidden="true"
+                />
+                {coreIndexCards.map((card) => {
+                  const href = `/notes/${card.id}`;
+                  const active = pathname === href;
+                  return (
+                    <Link
+                      key={card.id}
+                      href={href}
+                      className={`inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
+                        active
+                          ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-900 dark:text-zinc-50"
+                          : "text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900/70 dark:hover:text-zinc-100"
+                      }`}
+                    >
+                      <span className="max-w-[8rem] truncate">{card.title}</span>
+                    </Link>
+                  );
+                })}
+              </>
+            )}
           </nav>
         </div>
 
@@ -86,18 +112,11 @@ export function Navbar({ searchCards }: NavbarProps) {
             onClick={() =>
               setTheme(resolvedTheme === "dark" ? "light" : "dark")
             }
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-zinc-300 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-50"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-[color,border-color,transform] duration-150 ease-[var(--ease-out)] hover:border-zinc-300 hover:text-zinc-950 active:scale-[0.95] dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-50"
             aria-label="切换深浅色主题"
           >
-            {mounted ? (
-              resolvedTheme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )
-            ) : (
-              <span className="h-4 w-4" />
-            )}
+            <Sun className="hidden h-4 w-4 dark:block" />
+            <Moon className="block h-4 w-4 dark:hidden" />
           </button>
         </div>
       </div>
@@ -113,7 +132,7 @@ export function Navbar({ searchCards }: NavbarProps) {
             <Link
               key={item.href}
               href={item.href}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
                 active
                   ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-900 dark:text-zinc-50"
                   : "text-zinc-500 dark:text-zinc-400"
@@ -124,6 +143,31 @@ export function Navbar({ searchCards }: NavbarProps) {
             </Link>
           );
         })}
+        {coreIndexCards.length > 0 && (
+          <>
+            <span
+              className="mx-1 h-3 w-px shrink-0 bg-zinc-200 dark:bg-zinc-800"
+              aria-hidden="true"
+            />
+            {coreIndexCards.map((card) => {
+              const href = `/notes/${card.id}`;
+              const active = pathname === href;
+              return (
+                <Link
+                  key={card.id}
+                  href={href}
+                  className={`inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-xs font-medium transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
+                    active
+                      ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-900 dark:text-zinc-50"
+                      : "text-zinc-500 dark:text-zinc-400"
+                  }`}
+                >
+                  <span>{card.title}</span>
+                </Link>
+              );
+            })}
+          </>
+        )}
       </nav>
     </header>
   );

@@ -152,11 +152,6 @@ export function TimelineView({ events }: TimelineViewProps) {
                           <h3 className="text-sm font-semibold text-zinc-950 group-hover:underline dark:text-zinc-50">
                             {ev.cardTitle}
                           </h3>
-                          {ev.section && (
-                            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-                              {ev.section}
-                            </span>
-                          )}
                         </div>
                         <time className="font-mono text-xs text-zinc-400">
                           {formatMonthDay(ev.timestamp)}

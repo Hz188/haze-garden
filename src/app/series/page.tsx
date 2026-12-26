@@ -67,11 +67,6 @@ export default async function SeriesListPage() {
                       <GitBranch className="h-3 w-3" />
                       <span>思维导图</span>
                     </span>
-                    {s.whiteboardName && (
-                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-                        {s.whiteboardName}
-                      </span>
-                    )}
                   </div>
                   <span className="font-mono text-xs text-zinc-400">
                     {formatDate(s.lastEditedTime)}

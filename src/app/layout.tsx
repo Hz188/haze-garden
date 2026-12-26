@@ -37,6 +37,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   let searchCards: SearchableCard[] = [];
+  let coreIndexCards: { id: string; title: string }[] = [];
   try {
     const garden = await getGardenData();
     searchCards = garden.cards.map((c) => ({
@@ -45,10 +46,11 @@ export default async function RootLayout({
       excerpt: c.excerpt,
       plainText: c.plainText,
       lastEditedTime: c.lastEditedTime,
-      section: c.section?.title || null,
     }));
+    coreIndexCards = garden.coreIndexCards;
   } catch {
     searchCards = [];
+    coreIndexCards = [];
   }
 
   return (
@@ -57,9 +59,16 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem("haze_sidebar_open")==="false"){document.documentElement.dataset.sidebar="closed"}}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="flex min-h-full flex-col bg-white text-zinc-900 transition-colors dark:bg-zinc-950 dark:text-zinc-100">
         <ThemeProvider>
-          <Navbar searchCards={searchCards} />
+          <Navbar searchCards={searchCards} coreIndexCards={coreIndexCards} />
           <div className="flex-1">{children}</div>
           <Footer />
         </ThemeProvider>

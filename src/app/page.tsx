@@ -19,7 +19,7 @@ export const revalidate = 60;
 
 export default async function HomePage() {
   const garden = await getGardenData();
-  const recentCards = garden.cards.slice(0, 6);
+  const recentCards = garden.cards.filter((c) => !c.isCoreIndex).slice(0, 6);
   const recentEvents = garden.timeline.slice(0, 5);
 
   return (
@@ -184,11 +184,6 @@ export default async function HomePage() {
                     <span className="inline-flex items-center gap-1">
                       <Link2 className="h-3 w-3" />
                       {card.backlinks.length} 反链
-                    </span>
-                  )}
-                  {card.section && (
-                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-                      {card.section.title}
                     </span>
                   )}
                 </div>

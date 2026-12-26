@@ -75,11 +75,6 @@ export default async function SeriesDetailPage({
               <GitBranch className="h-3 w-3" />
               <span>思维导图专栏</span>
             </span>
-            {series.whiteboardName && (
-              <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-                {series.whiteboardName}
-              </span>
-            )}
             <span className="font-mono text-xs text-zinc-400">
               {series.nodeCount} 节点 · {series.cardIds.length} 篇文章 · 更新于{" "}
               {formatDate(series.lastEditedTime)}
